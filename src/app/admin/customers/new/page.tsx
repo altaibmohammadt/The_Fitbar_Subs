@@ -7,6 +7,7 @@ import { useApi } from '@/hooks/useApi';
 import { Navigation } from '@/components/Navigation';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { useLocale } from '@/hooks/useLocale';
 
 interface Package {
   id: string;
@@ -28,6 +29,7 @@ export default function NewCustomer() {
   const { user } = useAuth();
   const { post, get } = useApi();
   const router = useRouter();
+  const { locale, t } = useLocale();
 
   useEffect(() => {
     // Check if user is admin
@@ -56,17 +58,17 @@ export default function NewCustomer() {
     e.preventDefault();
     
     if (!formData.name || !formData.phone) {
-      alert('Please fill in all required fields');
+      alert(t('customer.form.fillRequired'));
       return;
     }
 
     if (!/^\d{10}$/.test(formData.phone)) {
-      alert('Please enter a valid 10-digit phone number');
+      alert(t('customer.form.validPhone'));
       return;
     }
 
     if (!formData.packageId) {
-      alert('Please select a subscription package');
+      alert(t('customer.form.selectPackage'));
       return;
     }
 
@@ -80,13 +82,13 @@ export default function NewCustomer() {
       });
 
       if (response.success) {
-        alert('Customer added successfully!');
+        alert(t('customer.form.added'));
         router.push('/admin');
       } else {
-        alert(response.error || 'Failed to add customer');
+        alert(response.error || t('customer.form.addFailed'));
       }
     } catch (error) {
-      alert('Error adding customer');
+      alert(t('customer.form.addError'));
     } finally {
       setLoading(false);
     }
@@ -102,53 +104,53 @@ export default function NewCustomer() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <Navigation title="Add New Customer" />
+      <Navigation title={t('customer.form.addTitle')} />
       
       <div className="max-w-2xl mx-auto py-6 sm:px-6 lg:px-8">
         <div className="px-4 py-6 sm:px-0">
           <div className="mb-6">
-            <h1 className="text-2xl font-bold text-gray-900">Add New Customer</h1>
-            <p className="text-gray-600 mt-2">Create a new customer account with subscription package</p>
+            <h1 className="text-2xl font-bold text-gray-900">{t('customer.form.addTitle')}</h1>
+            <p className="text-gray-600 mt-2">{t('customer.form.addSubtitle')}</p>
           </div>
 
           <div className="bg-white rounded-lg shadow-sm p-6">
             <form onSubmit={handleSubmit} className="space-y-6">
               <Input
-                label="Customer Name *"
+                label={`${t('common.name')} *`}
                 value={formData.name}
                 onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
-                placeholder="Enter customer's full name"
+                placeholder={t('customer.form.namePlaceholder')}
                 required
               />
 
               <Input
-                label="Phone Number *"
+                label={`${t('common.phone')} *`}
                 type="tel"
                 inputMode="numeric"
                 pattern="\d{10}"
                 value={formData.phone}
                 onChange={(e) => setFormData(prev => ({ ...prev, phone: e.target.value }))}
-                placeholder="Enter 10-digit phone number"
-                helperText="Phone number must be exactly 10 digits"
+                placeholder={t('customer.form.phonePlaceholder')}
+                helperText={t('customer.form.phoneHelper')}
                 required
               />
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Subscription Package *
+                  {t('customer.form.packageLabel')} *
                 </label>
                 {loadingPackages ? (
                   <div className="animate-pulse h-10 bg-gray-200 rounded-lg"></div>
                 ) : packages.length === 0 ? (
                   <div className="text-red-600 text-sm">
-                    No packages available. Please create packages first.
+                    {t('customer.form.noPackages')}
                     <Button
                       variant="secondary"
                       size="sm"
                       onClick={() => router.push('/admin/packages')}
                       className="ml-2"
                     >
-                      Create Packages
+                      {t('customer.form.createPackages')}
                     </Button>
                   </div>
                 ) : (
@@ -158,10 +160,10 @@ export default function NewCustomer() {
                     className="input-field"
                     required
                   >
-                    <option value="">Select a package</option>
+                    <option value="">{t('customer.form.selectPackage')}</option>
                     {packages.map((pkg) => (
                       <option key={pkg.id} value={pkg.id}>
-                        {pkg.name} ({pkg.meals_count || 0} meals, {pkg.salads_count || 0} salads)
+                        {pkg.name} ({pkg.meals_count || 0} {t('common.meals')}, {pkg.salads_count || 0} {t('common.salads')})
                       </option>
                     ))}
                   </select>
@@ -170,14 +172,14 @@ export default function NewCustomer() {
 
               <div className="flex gap-4">
                 <Button type="submit" disabled={loading || loadingPackages}>
-                  {loading ? 'Adding Customer...' : 'Add Customer'}
+                  {loading ? t('customer.form.addingButton') : t('customer.form.addButton')}
                 </Button>
                 <Button
                   variant="secondary"
                   type="button"
                   onClick={() => router.push('/admin')}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
               </div>
             </form>

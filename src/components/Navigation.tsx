@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/Button';
 import { NotificationsBell } from '@/components/NotificationsBell';
 import { CustomerWithSubscription } from '@/types';
+import { useLocale } from '@/hooks/useLocale';
 
 interface NavigationProps {
   title?: string;
@@ -17,6 +18,7 @@ export const Navigation: React.FC<NavigationProps> = ({
   const { user, logout } = useAuth();
   const router = useRouter();
   const [showDropdown, setShowDropdown] = useState(false);
+  const { locale, toggleLocale } = useLocale();
 
   const handleLogout = () => {
     logout();
@@ -24,17 +26,17 @@ export const Navigation: React.FC<NavigationProps> = ({
   };
 
   const adminNavItems = [
-    { label: 'Dashboard', path: '/admin', icon: '📊' },
-    { label: 'Take Orders', path: '/admin', icon: '🛒' },
-    { label: 'Customers', path: '/admin', icon: '👥' },
-    { label: 'Add Customer', path: '/admin/customers/new', icon: '➕' },
-    { label: 'Packages', path: '/admin/packages', icon: '📦' },
-    { label: 'Reports', path: '/admin/reports', icon: '📈' },
+    { label: locale === 'ar' ? '📊 لوحة التحكم' : '📊 Dashboard', path: '/admin' },
+    { label: locale === 'ar' ? '🛒 تسجيل طلب' : '🛒 Take Orders', path: '/admin' },
+    { label: locale === 'ar' ? '👥 العملاء' : '👥 Customers', path: '/admin' },
+    { label: locale === 'ar' ? '➕ إضافة عميل' : '➕ Add Customer', path: '/admin/customers/new' },
+    { label: locale === 'ar' ? '📦 الباقات' : '📦 Packages', path: '/admin/packages' },
+    { label: locale === 'ar' ? '📈 التقارير' : '📈 Reports', path: '/admin/reports' },
   ];
 
   const staffNavItems = [
-    { label: 'Customer Service', path: '/staff', icon: '🛒' },
-    { label: 'Customers', path: '/admin', icon: '👥' },
+    { label: locale === 'ar' ? '🛒 خدمة العملاء' : '🛒 Customer Service', path: '/staff' },
+    { label: locale === 'ar' ? '👥 العملاء' : '👥 Customers', path: '/admin' },
   ];
 
   const navItems = user?.role === 'admin' ? adminNavItems : staffNavItems;
@@ -68,7 +70,7 @@ export const Navigation: React.FC<NavigationProps> = ({
                       variant="secondary"
                       onClick={() => router.push(item.path)}
                     >
-                      {item.icon} {item.label}
+                      {item.label}
                     </Button>
                   ))}
                 </div>
@@ -82,8 +84,16 @@ export const Navigation: React.FC<NavigationProps> = ({
                     <NotificationsBell customers={notificationsCustomers} />
                   )}
 
-                  <span className="text-sm text-gray-600">
-                    Welcome, {user.name} ({user.role})
+                  <button
+                    onClick={toggleLocale}
+                    className="text-sm font-medium text-gray-600 hover:text-gray-900 px-2 py-1 rounded-md hover:bg-gray-100"
+                    title={locale === 'ar' ? 'English' : 'العربية'}
+                  >
+                    {locale === 'ar' ? 'EN' : 'عربي'}
+                  </button>
+
+                  <span className="hidden sm:inline text-sm text-gray-600">
+                    {locale === 'ar' ? `مرحباً، ${user.name} (${user.role})` : `Welcome, ${user.name} (${user.role})`}
                   </span>
 
                   {/* Mobile menu button */}
@@ -103,7 +113,7 @@ export const Navigation: React.FC<NavigationProps> = ({
                     size="sm"
                     onClick={handleLogout}
                   >
-                    Logout
+                    {locale === 'ar' ? 'تسجيل الخروج' : 'Logout'}
                   </Button>
                 </>
               )}
@@ -125,7 +135,7 @@ export const Navigation: React.FC<NavigationProps> = ({
                 }}
                 className="w-full text-left px-3 py-2 rounded-md text-sm font-medium text-gray-600 hover:bg-gray-100"
               >
-                {item.icon} {item.label}
+                {item.label}
               </button>
             ))}
           </div>

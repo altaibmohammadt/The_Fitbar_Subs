@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "tsc src/lib/subscriptions.ts src/tests/subscriptions.test.ts --outDir .tmp-test --module commonjs --target es2020 --moduleResolution node --esModuleInterop --skipLibCheck --types node && node .tmp-test/tests/subscriptions.test.js"
+    "test": "tsc src/lib/subscriptions.ts src/lib/apiRequest.ts src/tests/subscriptions.test.ts src/tests/apiRequest.test.ts --outDir .tmp-test --module commonjs --target es2020 --moduleResolution node --esModuleInterop --skipLibCheck --types node && node --test .tmp-test/tests/subscriptions.test.js .tmp-test/tests/apiRequest.test.js"
   },
   "dependencies": {
     "next": "14.2.4",

@@ -7,6 +7,7 @@ import { useApi } from '@/hooks/useApi';
 import { Navigation } from '@/components/Navigation';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { useLocale } from '@/hooks/useLocale';
 
 interface Package {
   id: string;
@@ -30,6 +31,7 @@ export default function AdminPackages() {
   const { user } = useAuth();
   const { get, post, put } = useApi();
   const router = useRouter();
+  const { t } = useLocale();
 
   useEffect(() => {
     // Check if user is admin
@@ -59,7 +61,7 @@ export default function AdminPackages() {
 
     // Validate that at least one count is greater than 0
     if (formData.meals_count <= 0 && formData.salads_count <= 0) {
-      alert('Please enter at least one value for either Meals or Salads (must be greater than 0)');
+      alert(t('packages.countError'));
       return;
     }
 
@@ -72,16 +74,16 @@ export default function AdminPackages() {
       }
 
       if (response.success) {
-        alert(editingPackage ? 'Package updated successfully!' : 'Package created successfully!');
+        alert(editingPackage ? t('packages.updated') : t('packages.created'));
         setShowForm(false);
         setEditingPackage(null);
         setFormData({ name: '', meals_count: 1, salads_count: 1 });
         loadPackages();
       } else {
-        alert(response.error || 'Failed to save package');
+        alert(response.error || t('packages.saveFailed'));
       }
     } catch (error) {
-      alert('Error saving package');
+      alert(t('packages.saveError'));
     }
   };
 
@@ -96,7 +98,7 @@ export default function AdminPackages() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this package?')) return;
+    if (!confirm(t('packages.deleteConfirm'))) return;
 
     try {
       const response = await fetch(`/api/packages/${id}`, {
@@ -106,13 +108,13 @@ export default function AdminPackages() {
       const data = await response.json();
 
       if (data.success) {
-        alert('Package deleted successfully!');
+        alert(t('packages.deleted'));
         loadPackages();
       } else {
-        alert(data.error || 'Failed to delete package');
+        alert(data.error || t('packages.deleteFailed'));
       }
     } catch (error) {
-      alert('Error deleting package');
+      alert(t('packages.deleteError'));
     }
   };
 
@@ -134,39 +136,39 @@ export default function AdminPackages() {
       <main className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
         <div className="px-4 py-6 sm:px-0">
           <div className="flex justify-between items-center mb-6">
-            <h1 className="text-2xl font-bold text-gray-900">Package Management</h1>
+            <h1 className="text-2xl font-bold text-gray-900">{t('packages.title')}</h1>
             <Button onClick={() => {
               setShowForm(true);
               setEditingPackage(null);
               setFormData({ name: '', meals_count: 1, salads_count: 1 });
             }}>
-              Add New Package
+              {t('packages.addNew')}
             </Button>
           </div>
 
           {showForm && (
             <div className="bg-white rounded-lg shadow p-6 mb-6">
               <h2 className="text-lg font-medium mb-4">
-                {editingPackage ? 'Edit Package' : 'Create New Package'}
+                {editingPackage ? t('packages.editTitle') : t('packages.createTitle')}
               </h2>
               <form onSubmit={handleSubmit} className="space-y-4">
                 <Input
-                  label="Package Name"
+                  label={t('packages.nameLabel')}
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   required
-                  placeholder="e.g., Weekly Plan"
+                  placeholder={t('packages.namePlaceholder')}
                 />
                 <div className="grid grid-cols-2 gap-4">
                   <Input
-                    label="Meals Count"
+                    label={t('packages.mealsLabel')}
                     type="number"
                     value={formData.meals_count}
                     onChange={(e) => setFormData({ ...formData, meals_count: parseInt(e.target.value) || 0 })}
                     min="0"
                   />
                   <Input
-                    label="Salads Count"
+                    label={t('packages.saladsLabel')}
                     type="number"
                     value={formData.salads_count}
                     onChange={(e) => setFormData({ ...formData, salads_count: parseInt(e.target.value) || 0 })}
@@ -175,13 +177,13 @@ export default function AdminPackages() {
                 </div>
                 <div className="flex gap-4">
                   <Button type="submit">
-                    {editingPackage ? 'Update Package' : 'Create Package'}
+                    {editingPackage ? t('packages.updateButton') : t('packages.createButton')}
                   </Button>
                   <Button type="button" variant="secondary" onClick={() => {
                     setShowForm(false);
                     setEditingPackage(null);
                   }}>
-                    Cancel
+                    {t('common.cancel')}
                   </Button>
                 </div>
               </form>
@@ -191,23 +193,23 @@ export default function AdminPackages() {
           <div className="bg-white rounded-lg shadow overflow-hidden">
             {packages.length === 0 ? (
               <div className="p-6 text-center text-gray-500">
-                No packages found. Create your first package!
+                {t('packages.empty')}
               </div>
             ) : (
               <table className="min-w-full divide-y divide-gray-200">
                 <thead className="bg-gray-50">
                   <tr>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Package Name
+                      {t('packages.nameHeader')}
                     </th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Meals
+                      {t('packages.mealsHeader')}
                     </th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Salads
+                      {t('packages.saladsHeader')}
                     </th>
                     <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Actions
+                      {t('common.actions')}
                     </th>
                   </tr>
                 </thead>
@@ -229,13 +231,13 @@ export default function AdminPackages() {
                           className="mr-2"
                           onClick={() => handleEdit(pkg)}
                         >
-                          Edit
+                          {t('common.edit')}
                         </Button>
                         <Button
                           variant="danger"
                           onClick={() => handleDelete(pkg.id)}
                         >
-                          Delete
+                          {t('common.delete')}
                         </Button>
                       </td>
                     </tr>

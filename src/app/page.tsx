@@ -7,6 +7,7 @@ import { useApi } from '@/hooks/useApi';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { LoginForm } from '@/types';
+import { useLocale } from '@/hooks/useLocale';
 
 export default function LoginPage() {
   const [formData, setFormData] = useState<LoginForm>({
@@ -19,6 +20,7 @@ export default function LoginPage() {
   const { user, login } = useAuth();
   const { post } = useApi();
   const router = useRouter();
+  const { locale, t } = useLocale();
 
   // Redirect if already logged in
   useEffect(() => {
@@ -47,10 +49,10 @@ export default function LoginPage() {
         login(response.data.user, response.data.token);
         // Redirect will happen in useEffect
       } else {
-        setError(response.error || 'Login failed');
+        setError(response.error || t('login.failed'));
       }
     } catch (err) {
-      setError('Network error. Please try again.');
+      setError(t('login.networkError'));
     } finally {
       setIsLoading(false);
     }
@@ -85,10 +87,10 @@ export default function LoginPage() {
             }}
           />
           <h2 className="text-center text-3xl font-extrabold text-gray-900">
-            The Fitbar Subscribers
+            {t('login.title')}
           </h2>
           <p className="mt-2 text-center text-sm text-gray-600">
-            Sign in to your account
+            {t('login.subtitle')}
           </p>
         </div>
 
@@ -101,23 +103,23 @@ export default function LoginPage() {
           
           <div className="space-y-4">
             <Input
-              label="Username"
+              label={t('login.username')}
               name="username"
               type="text"
               required
               value={formData.username}
               onChange={handleChange}
-              placeholder="Enter your username"
+              placeholder={t('login.usernamePlaceholder')}
             />
             
             <Input
-              label="Password"
+              label={t('login.password')}
               name="password"
               type="password"
               required
               value={formData.password}
               onChange={handleChange}
-              placeholder="Enter your password"
+              placeholder={t('login.passwordPlaceholder')}
             />
           </div>
 
@@ -127,7 +129,7 @@ export default function LoginPage() {
               className="w-full"
               disabled={isLoading}
             >
-              {isLoading ? 'Signing in...' : 'Sign in'}
+              {isLoading ? t('login.signingIn') : t('login.signIn')}
             </Button>
           </div>
         </form>

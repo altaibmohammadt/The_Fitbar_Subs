@@ -8,7 +8,9 @@ import { Navigation } from '@/components/Navigation';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { SubscriptionAlerts } from '@/components/SubscriptionAlerts';
-import { isOrderTakingEnabled, getOrderTakingDisabledReason } from '@/lib/subscriptions';
+import { isOrderTakingEnabled, getOrderTakingDisabledReason, getLowBalanceThreshold } from '@/lib/subscriptions';
+import { useLocale } from '@/hooks/useLocale';
+import { usePolling } from '@/hooks/usePolling';
 import { Customer, CustomerWithSubscription } from '@/types';
 
 export default function StaffPage() {
@@ -23,21 +25,36 @@ export default function StaffPage() {
   const { user } = useAuth();
   const { get, post } = useApi();
   const router = useRouter();
+  const { locale, t } = useLocale();
+  const lowThreshold = getLowBalanceThreshold();
+
+  const translateBlockReason = (reason: string | null) => {
+    if (!reason) return null;
+    if (reason === 'Subscription has expired') return t('order.blockedExpired');
+    if (reason === 'Order taking is disabled for this customer') return t('order.blockedDisabled');
+    return reason;
+  };
+
+  const typeNoun = (type: 'meal' | 'salad') => {
+    if (locale !== 'ar') return type;
+    return type === 'meal' ? 'وجبة' : 'سلطة';
+  };
 
   // Helper functions for balance checking
   const getBalanceStatus = (type: 'meal' | 'salad') => {
     if (!customer?.subscription) {
-      return { status: 'no-subscription', message: 'No active subscription', color: 'red' };
+      return { status: 'no-subscription', message: t('admin.noBalanceNoSub'), color: 'red' };
     }
 
     const remaining = type === 'meal' ? customer.subscription.remaining_meals : customer.subscription.remaining_salads;
+    const noun = typeNoun(type);
     
     if (remaining <= 0) {
-      return { status: 'zero', message: `No ${type}s remaining`, color: 'red' };
-    } else if (remaining <= 2) {
-      return { status: 'low', message: `Low balance: only ${remaining} ${type}${remaining === 1 ? '' : 's'} remaining`, color: 'yellow' };
+      return { status: 'zero', message: locale === 'ar' ? `لا توجد ${noun} متبقية` : `No ${type}s remaining`, color: 'red' };
+    } else if (remaining <= lowThreshold) {
+      return { status: 'low', message: locale === 'ar' ? `رصيد منخفض: ${remaining} ${noun} متبقية فقط` : `Low balance: only ${remaining} ${type}${remaining === 1 ? '' : 's'} remaining`, color: 'yellow' };
     } else {
-      return { status: 'sufficient', message: `${remaining} ${type}${remaining === 1 ? '' : 's'} remaining`, color: 'green' };
+      return { status: 'sufficient', message: locale === 'ar' ? `${remaining} ${noun} متبقية` : `${remaining} ${type}${remaining === 1 ? '' : 's'} remaining`, color: 'green' };
     }
   };
 
@@ -49,7 +66,21 @@ export default function StaffPage() {
 
   const getOrderTakingBlockReason = () => {
     if (!customer?.subscription) return null;
-    return getOrderTakingDisabledReason(customer.subscription.end_date, customer.subscription.taking_orders);
+    return translateBlockReason(getOrderTakingDisabledReason(customer.subscription.end_date, customer.subscription.taking_orders));
+  };
+
+  const loadCustomers = async (showSpinner = true) => {
+    if (showSpinner) setLoading(true);
+    try {
+      const response = await get('/api/customers');
+      if (response.success && response.data) {
+        setCustomers(response.data);
+      }
+    } catch (error) {
+      console.error('Error loading customers for notifications:', error);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -60,27 +91,19 @@ export default function StaffPage() {
     }
 
     // Load all customers in the background for expiry notifications
-    const loadCustomers = async () => {
-      try {
-        const response = await get('/api/customers');
-        if (response.success && response.data) {
-          setCustomers(response.data);
-        }
-      } catch (error) {
-        console.error('Error loading customers for notifications:', error);
-      }
-    };
     loadCustomers();
   }, [user, router]);
 
+  usePolling(() => loadCustomers(false), 60000);
+
   const searchCustomer = async () => {
     if (!searchTerm.trim()) {
-      alert('Please enter a search term');
+      alert(t('staff.enterSearchTerm'));
       return;
     }
 
     if (searchType === 'phone' && !/^\d{10}$/.test(searchTerm)) {
-      alert('Please enter a valid 10-digit phone number');
+      alert(t('staff.enterValidPhone'));
       return;
     }
 
@@ -103,7 +126,7 @@ export default function StaffPage() {
           } else {
             // Multiple customers - let user select
             const customerNames = response.data.map((c: CustomerWithSubscription) => `${c.name} (${c.phone})`).join('\n');
-            const selectedName = prompt(`Multiple customers found:\n${customerNames}\n\nEnter the exact customer name to select:`);
+            const selectedName = prompt(`${t('staff.multipleFound')}:\n${customerNames}\n\n${t('staff.enterNameSelect')}`);
             
             if (selectedName) {
               const selectedCustomer = response.data.find((c: CustomerWithSubscription) => 
@@ -112,7 +135,7 @@ export default function StaffPage() {
               if (selectedCustomer) {
                 response = { success: true, data: selectedCustomer };
               } else {
-                alert('Customer not found with that name');
+                alert(t('staff.nameNotFound'));
                 setLoading(false);
                 return;
               }
@@ -128,10 +151,10 @@ export default function StaffPage() {
         setCustomer(response.data);
       } else {
         setCustomer(null);
-        alert('Customer not found. Please contact an administrator to add new customers.');
+        alert(t('staff.customerNotFound'));
       }
     } catch (error) {
-      alert('Error searching for customer');
+      alert(t('staff.searchError'));
     } finally {
       setLoading(false);
     }
@@ -159,15 +182,15 @@ export default function StaffPage() {
       });
 
       if (response.success) {
-        alert('Order recorded successfully!');
+        alert(t('staff.orderRecorded'));
         setCustomer(null);
         setSearchTerm('');
         setItemType('meal');
       } else {
-        alert(response.error || 'Failed to record order');
+        alert(response.error || t('staff.orderFailed'));
       }
     } catch (error) {
-      alert('Error recording order');
+      alert(t('staff.orderError'));
     }
   };
 
@@ -183,22 +206,22 @@ export default function StaffPage() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <Navigation title="Staff Page" notificationsCustomers={customers} />
+      <Navigation title={t('nav.staffPage')} notificationsCustomers={customers} />
       
       <div className="max-w-4xl mx-auto py-6 sm:px-6 lg:px-8">
         <div className="px-4 py-6 sm:px-0">
           <div className="text-center mb-8">
-            <h1 className="text-3xl font-bold text-gray-900 mb-2">Customer Service</h1>
-            <p className="text-gray-600">Search for a customer to record an order</p>
+            <h1 className="text-3xl font-bold text-gray-900 mb-2">{t('staff.title')}</h1>
+            <p className="text-gray-600">{t('staff.subtitle')}</p>
           </div>
 
           {/* Search Section */}
           <div className="bg-white rounded-lg shadow-sm p-6 mb-6">
-            <h2 className="text-xl font-semibold mb-4">Search Customer</h2>
+            <h2 className="text-xl font-semibold mb-4">{t('staff.searchCustomer')}</h2>
             <div className="space-y-4">
               {/* Search Type Selection */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Search by:</label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">{t('staff.searchBy')}</label>
                 <div className="flex gap-4">
                   <label className="flex items-center">
                     <input
@@ -208,7 +231,7 @@ export default function StaffPage() {
                       onChange={(e) => setSearchType(e.target.value as 'phone' | 'name')}
                       className="mr-2"
                     />
-                    Phone Number
+                    {t('staff.phoneNumber')}
                   </label>
                   <label className="flex items-center">
                     <input
@@ -218,7 +241,7 @@ export default function StaffPage() {
                       onChange={(e) => setSearchType(e.target.value as 'phone' | 'name')}
                       className="mr-2"
                     />
-                    Customer Name
+                    {t('staff.customerName')}
                   </label>
                 </div>
               </div>
@@ -227,21 +250,21 @@ export default function StaffPage() {
               <div className="flex gap-4 items-end">
                 <div className="flex-1">
                   <Input
-                    label={searchType === 'phone' ? 'Phone Number' : 'Customer Name'}
+                    label={searchType === 'phone' ? t('staff.phoneNumber') : t('staff.customerName')}
                     type={searchType === 'phone' ? 'tel' : 'text'}
                     inputMode={searchType === 'phone' ? 'numeric' : 'text'}
                     pattern={searchType === 'phone' ? '\\d{10}' : undefined}
                     placeholder={
                       searchType === 'phone' 
-                        ? 'Enter 10-digit phone number' 
-                        : 'Enter customer name'
+                        ? t('staff.phonePlaceholder') 
+                        : t('staff.namePlaceholder')
                     }
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                   />
                 </div>
                 <Button onClick={searchCustomer} disabled={loading}>
-                  {loading ? 'Searching...' : 'Search'}
+                  {loading ? t('common.searching') : t('common.search')}
                 </Button>
               </div>
             </div>
@@ -253,14 +276,14 @@ export default function StaffPage() {
           {/* Customer Found - Order Section */}
           {customer && (
             <div className="bg-white rounded-lg shadow-sm p-6 mb-6">
-              <h2 className="text-xl font-semibold mb-4 text-green-600">Customer Found</h2>
+              <h2 className="text-xl font-semibold mb-4 text-green-600">{t('staff.customerFound')}</h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700">Name</label>
+                  <label className="block text-sm font-medium text-gray-700">{t('common.name')}</label>
                   <p className="text-lg font-semibold">{customer.name}</p>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700">Phone</label>
+                  <label className="block text-sm font-medium text-gray-700">{t('common.phone')}</label>
                   <p className="text-lg">{customer.phone}</p>
                 </div>
               </div>
@@ -268,66 +291,66 @@ export default function StaffPage() {
               {/* Balance Information */}
               {customer.subscription ? (
                 <div className="mb-6 p-4 bg-gray-50 rounded-lg">
-                  <h3 className="text-lg font-semibold mb-3">Current Balance</h3>
+                  <h3 className="text-lg font-semibold mb-3">{t('staff.currentBalance')}</h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="flex items-center justify-between p-3 bg-white rounded border">
-                      <span className="font-medium">🍽️ Meals:</span>
+                      <span className="font-medium">🍽️ {t('common.meals')}:</span>
                       <div className="text-right">
                         <span className={`font-bold ${
                           customer.subscription.remaining_meals <= 0 ? 'text-red-600' :
-                          customer.subscription.remaining_meals <= 2 ? 'text-yellow-600' : 'text-green-600'
+                          customer.subscription.remaining_meals <= lowThreshold ? 'text-yellow-600' : 'text-green-600'
                         }`}>
                           {customer.subscription.remaining_meals}
                         </span>
-                        <span className="text-sm text-gray-500 ml-1">remaining</span>
+                        <span className="text-sm text-gray-500 ml-1">{t('common.remaining')}</span>
                       </div>
                     </div>
                     <div className="flex items-center justify-between p-3 bg-white rounded border">
-                      <span className="font-medium">🥗 Salads:</span>
+                      <span className="font-medium">🥗 {t('common.salads')}:</span>
                       <div className="text-right">
                         <span className={`font-bold ${
                           customer.subscription.remaining_salads <= 0 ? 'text-red-600' :
-                          customer.subscription.remaining_salads <= 2 ? 'text-yellow-600' : 'text-green-600'
+                          customer.subscription.remaining_salads <= lowThreshold ? 'text-yellow-600' : 'text-green-600'
                         }`}>
                           {customer.subscription.remaining_salads}
                         </span>
-                        <span className="text-sm text-gray-500 ml-1">remaining</span>
+                        <span className="text-sm text-gray-500 ml-1">{t('common.remaining')}</span>
                       </div>
                     </div>
                   </div>
                   <div className="mt-3 text-sm text-gray-600">
-                    Package: <span className="font-medium">{customer.subscription.package.name}</span>
+                    {t('common.package')}: <span className="font-medium">{customer.subscription.package.name}</span>
                   </div>
                   <div className="mt-1 text-sm">
                     {customer.subscription.end_date ? (() => {
                       const days = Math.ceil((new Date(customer.subscription.end_date).getTime() - Date.now()) / (24 * 60 * 60 * 1000));
                       if (days < 0) {
-                        return <span className="text-red-600 font-medium">⛔ Subscription expired on {new Date(customer.subscription.end_date).toLocaleDateString()}</span>;
+                        return <span className="text-red-600 font-medium">⛔ {t('common.expiredOn')} {new Date(customer.subscription.end_date).toLocaleDateString()}</span>;
                       }
                       if (days <= 7) {
-                        return <span className="text-yellow-600 font-medium">⚠️ Subscription expires in {days} day{days === 1 ? '' : 's'} ({new Date(customer.subscription.end_date).toLocaleDateString()})</span>;
+                        return <span className="text-yellow-600 font-medium">⚠️ {t('common.expiresIn')} {days} {days === 1 ? t('common.day') : t('common.days')} ({new Date(customer.subscription.end_date).toLocaleDateString()})</span>;
                       }
-                      return <span className="text-gray-600">Expires {new Date(customer.subscription.end_date).toLocaleDateString()}</span>;
+                      return <span className="text-gray-600">{t('common.expires')} {new Date(customer.subscription.end_date).toLocaleDateString()}</span>;
                     })() : (
-                      <span className="text-gray-400">No expiry date set</span>
+                      <span className="text-gray-400">{t('common.noExpiryDate')}</span>
                     )}
                   </div>
                 </div>
               ) : (
                 <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg">
-                  <p className="text-red-700 font-medium">No active subscription found for this customer</p>
+                  <p className="text-red-700 font-medium">{t('staff.noActiveSubscription')}</p>
                 </div>
               )}
 
               <div className="mb-6">
-                <label className="block text-sm font-medium text-gray-700 mb-2">Item Type</label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">{t('staff.itemType')}</label>
                 <select
                   value={itemType}
                   onChange={(e) => setItemType(e.target.value as 'meal' | 'salad')}
                   className="input-field max-w-xs"
                 >
-                  <option value="meal">🍽️ Meal</option>
-                  <option value="salad">🥗 Salad</option>
+                  <option value="meal">🍽️ {t('admin.meal')}</option>
+                  <option value="salad">🥗 {t('admin.salad')}</option>
                 </select>
                 
                 {/* Balance warning for selected item */}
@@ -363,13 +386,13 @@ export default function StaffPage() {
               >
                 {(() => {
                   if (canOrderItem(itemType)) {
-                    return `Record ${itemType.charAt(0).toUpperCase() + itemType.slice(1)} Taken`;
+                    return t('staff.recordTaken').replace('{type}', typeNoun(itemType));
                   }
                   const blockReason = getOrderTakingBlockReason();
                   if (blockReason) {
-                    return `Cannot Order — ${blockReason}`;
+                    return t('admin.cannotOrder').replace('{reason}', blockReason);
                   }
-                  return `Cannot Order ${itemType.charAt(0).toUpperCase() + itemType.slice(1)} (Insufficient Balance)`;
+                  return t('staff.cannotOrderInsufficient').replace('{type}', typeNoun(itemType));
                 })()}
               </Button>
             </div>

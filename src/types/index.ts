@@ -34,6 +34,8 @@ export interface Subscription {
   end_date?: Date | string | null;
   taking_orders?: boolean | null;
   created_at: Date;
+  meals_count?: number;
+  salads_count?: number;
 }
 
 export interface Order {

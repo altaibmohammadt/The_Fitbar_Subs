@@ -5,6 +5,9 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/contexts/AuthContext';
 import { useApi } from '@/hooks/useApi';
 import { Navigation } from '@/components/Navigation';
+import { useLocale } from '@/hooks/useLocale';
+import { usePolling } from '@/hooks/usePolling';
+import { getLowBalanceThreshold } from '@/lib/subscriptions';
 import { CustomerWithSubscription } from '@/types';
 
 export default function UserPage() {
@@ -16,6 +19,8 @@ export default function UserPage() {
     const { user } = useAuth();
     const { get } = useApi();
     const router = useRouter();
+    const { t } = useLocale();
+    const lowThreshold = getLowBalanceThreshold();
 
     useEffect(() => {
         // Check if user has 'user' role
@@ -36,23 +41,25 @@ export default function UserPage() {
         setFilteredCustomers(filtered);
     }, [customers, searchTerm]);
 
-    const loadCustomers = async () => {
-        setLoading(true);
+    const loadCustomers = async (showSpinner = true) => {
+        if (showSpinner) setLoading(true);
         try {
             const response = await get('/api/customers');
             if (response.success && response.data) {
                 setCustomers(response.data);
             } else {
                 console.error('Failed to load customers:', response.error);
-                alert('Failed to load customers. Please try again.');
+                alert(t('user.loadFailed'));
             }
         } catch (error) {
             console.error('Error loading customers:', error);
-            alert('Error connecting to server. Please check your connection.');
+            alert(t('user.loadError'));
         } finally {
             setLoading(false);
         }
     };
+
+    usePolling(() => loadCustomers(false), 60000);
 
     if (!user || user.role !== 'user') {
         return (
@@ -64,22 +71,22 @@ export default function UserPage() {
 
     return (
         <div className="min-h-screen bg-gray-50">
-            <Navigation title="Customer View" notificationsCustomers={customers} />
+            <Navigation title={t('nav.customerView')} notificationsCustomers={customers} />
 
             <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
                 <div className="px-4 py-6 sm:px-0">
 
                     {/* Header */}
                     <div className="mb-6">
-                        <h1 className="text-3xl font-bold text-gray-900 mb-2">Customer List</h1>
-                        <p className="text-gray-600">View customer information and balances</p>
+                        <h1 className="text-3xl font-bold text-gray-900 mb-2">{t('user.title')}</h1>
+                        <p className="text-gray-600">{t('user.subtitle')}</p>
                     </div>
 
                     {/* Search */}
                     <div className="mb-6">
                         <input
                             type="text"
-                            placeholder="Search by name or phone..."
+                            placeholder={t('admin.searchPlaceholder')}
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
                             className="input-field max-w-md"
@@ -93,19 +100,19 @@ export default function UserPage() {
                                 <thead className="bg-gray-50">
                                     <tr>
                                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                            Name
+                                            {t('common.name')}
                                         </th>
                                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                            Phone
+                                            {t('common.phone')}
                                         </th>
                                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                            Created At
+                                            {t('common.createdAt')}
                                         </th>
                                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                            Subscription
+                                            {t('common.subscription')}
                                         </th>
                                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                            Balance
+                                            {t('user.balance')}
                                         </th>
                                     </tr>
                                 </thead>
@@ -119,7 +126,7 @@ export default function UserPage() {
                                     ) : filteredCustomers.length === 0 ? (
                                         <tr>
                                             <td colSpan={5} className="px-6 py-4 text-center text-gray-500">
-                                                {searchTerm ? 'No customers found matching your search.' : 'No customers found.'}
+                                                {searchTerm ? t('admin.noCustomersSearch') : t('admin.noCustomers')}
                                             </td>
                                         </tr>
                                     ) : (
@@ -136,12 +143,25 @@ export default function UserPage() {
                                                 </td>
                                                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                                                     {customer.subscription ? (
-                                                        <div className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                                                            {customer.subscription.package.name}
+                                                        <div className="space-y-1">
+                                                            <div className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                                                {customer.subscription.package.name}
+                                                            </div>
+                                                            <div className={`text-xs ${(() => {
+                                                                if (!customer.subscription?.end_date) return 'text-gray-400';
+                                                                const days = Math.ceil((new Date(customer.subscription.end_date).getTime() - Date.now()) / (24 * 60 * 60 * 1000));
+                                                                if (days < 0) return 'text-red-600';
+                                                                if (days <= 7) return 'text-yellow-600';
+                                                                return 'text-green-600';
+                                                            })()}`}>
+                                                                {customer.subscription.end_date
+                                                                    ? `${t('common.expires')} ${new Date(customer.subscription.end_date).toLocaleDateString()}`
+                                                                    : t('common.noExpirySet')}
+                                                            </div>
                                                         </div>
                                                     ) : (
                                                         <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
-                                                            No subscription
+                                                            {t('common.noSubscription')}
                                                         </span>
                                                     )}
                                                 </td>
@@ -150,14 +170,14 @@ export default function UserPage() {
                                                         <div className="flex items-center space-x-3">
                                                             {customer.subscription.package.meals_count > 0 && (
                                                                 <span className={`font-medium ${customer.subscription.remaining_meals <= 0 ? 'text-red-600' :
-                                                                        customer.subscription.remaining_meals <= 2 ? 'text-yellow-600' : 'text-green-600'
+                                                                        customer.subscription.remaining_meals <= lowThreshold ? 'text-yellow-600' : 'text-green-600'
                                                                     }`}>
                                                                     🍽️ {customer.subscription.remaining_meals}
                                                                 </span>
                                                             )}
                                                             {customer.subscription.package.salads_count > 0 && (
                                                                 <span className={`font-medium ${customer.subscription.remaining_salads <= 0 ? 'text-red-600' :
-                                                                        customer.subscription.remaining_salads <= 2 ? 'text-yellow-600' : 'text-green-600'
+                                                                        customer.subscription.remaining_salads <= lowThreshold ? 'text-yellow-600' : 'text-green-600'
                                                                     }`}>
                                                                     🥗 {customer.subscription.remaining_salads}
                                                                 </span>
@@ -184,9 +204,9 @@ export default function UserPage() {
                                 </svg>
                             </div>
                             <div className="ml-3">
-                                <h3 className="text-sm font-medium text-blue-800">View-Only Access</h3>
+                                <h3 className="text-sm font-medium text-blue-800">{t('user.viewOnly')}</h3>
                                 <div className="mt-2 text-sm text-blue-700">
-                                    <p>You have read-only access to customer information. To add, edit, or delete customers, please contact an administrator.</p>
+                                    <p>{t('user.viewOnlyHint')}</p>
                                 </div>
                             </div>
                         </div>

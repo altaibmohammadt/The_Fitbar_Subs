@@ -7,6 +7,7 @@ import { useApi } from '@/hooks/useApi';
 import { Navigation } from '@/components/Navigation';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { useLocale } from '@/hooks/useLocale';
 
 interface Package {
   id: string;
@@ -42,16 +43,20 @@ export default function EditCustomer() {
   const [currentCustomer, setCurrentCustomer] = useState<CustomerWithPackage | null>(null);
   const [packages, setPackages] = useState<Package[]>([]);
   const [loading, setLoading] = useState(false);
+  const [renewing, setRenewing] = useState(false);
   const [loadingCustomer, setLoadingCustomer] = useState(true);
   const [loadingPackages, setLoadingPackages] = useState(true);
   const [showPackageChangeConfirm, setShowPackageChangeConfirm] = useState(false);
   const [pendingPackageChange, setPendingPackageChange] = useState<Package | null>(null);
 
   const { user } = useAuth();
-  const { get, put } = useApi();
+  const { get, put, post } = useApi();
   const router = useRouter();
   const params = useParams();
   const phone = params.phone as string;
+  const { locale, t } = useLocale();
+
+  const renewDays = 60;
 
   useEffect(() => {
     // Check if user is admin
@@ -81,12 +86,12 @@ export default function EditCustomer() {
           packageId: response.data.subscription?.package?.id || ''
         });
       } else {
-        alert('Customer not found');
+        alert(t('customer.form.notFound'));
         router.push('/admin');
       }
     } catch (error) {
       console.error('Error loading customer:', error);
-      alert('Error loading customer data');
+      alert(t('customer.form.loadError'));
       router.push('/admin');
     } finally {
       setLoadingCustomer(false);
@@ -147,7 +152,7 @@ export default function EditCustomer() {
     const newPackage = packages.find(pkg => pkg.id === newPackageId);
     if (!newPackage || newPackage.meals_count === undefined || newPackage.salads_count === undefined) {
       console.error('Package data is incomplete:', newPackage);
-      alert('Package data is incomplete. Please try again or contact support.');
+      alert(t('customer.form.incompletePackage'));
       return;
     }
 
@@ -179,19 +184,19 @@ export default function EditCustomer() {
     e.preventDefault();
 
     if (!formData.name || !formData.phone) {
-      alert('Please fill in all required fields');
+      alert(t('customer.form.fillRequired'));
       return;
     }
 
     if (!/^\d{10}$/.test(formData.phone)) {
-      alert('Please enter a valid 10-digit phone number');
+      alert(t('customer.form.validPhone'));
       return;
     }
 
     // Only require package selection if customer doesn't have a subscription
     const needsPackage = !currentCustomer?.subscription;
     if (needsPackage && !formData.packageId) {
-      alert('Please select a subscription package');
+      alert(t('customer.form.selectPackageRequired'));
       return;
     }
 
@@ -213,18 +218,42 @@ export default function EditCustomer() {
 
       if (response.success) {
         const message = updateData.packageId ?
-          'Customer and package updated successfully! Remaining meals and salads have been added.' :
-          'Customer updated successfully!';
+          t('customer.form.updatedWithPackage') :
+          t('customer.form.updated');
         alert(message);
         router.push('/admin');
       } else {
-        alert(response.error || 'Failed to update customer');
+        alert(response.error || t('customer.form.updateFailed'));
       }
     } catch (error) {
       console.error('Error updating customer:', error);
-      alert('Error updating customer');
+      alert(t('customer.form.updateError'));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleRenewSubscription = async () => {
+    if (!currentCustomer) return;
+
+    if (!confirm(t('customer.form.renewConfirm').replace('{name}', currentCustomer.name).replace('{days}', String(renewDays)))) {
+      return;
+    }
+
+    setRenewing(true);
+    try {
+      const response = await post(`/api/customers/${phone}/renew`);
+      if (response.success) {
+        alert(t('customer.form.renewed'));
+        await loadCustomerData();
+      } else {
+        alert(response.error || t('customer.form.renewFailed'));
+      }
+    } catch (error) {
+      console.error('Error renewing subscription:', error);
+      alert(t('customer.form.renewError'));
+    } finally {
+      setRenewing(false);
     }
   };
 
@@ -239,7 +268,7 @@ export default function EditCustomer() {
   if (loadingCustomer) {
     return (
       <div className="min-h-screen bg-gray-50">
-        <Navigation title="Edit Customer" />
+        <Navigation title={t('customer.form.editTitle')} />
         <div className="flex items-center justify-center py-12">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
         </div>
@@ -249,53 +278,53 @@ export default function EditCustomer() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <Navigation title="Edit Customer" />
+      <Navigation title={t('customer.form.editTitle')} />
 
       <div className="max-w-2xl mx-auto py-6 sm:px-6 lg:px-8">
         <div className="px-4 py-6 sm:px-0">
           <div className="mb-6">
-            <h1 className="text-2xl font-bold text-gray-900">Edit Customer</h1>
-            <p className="text-gray-600 mt-2">Update customer information and subscription package</p>
+            <h1 className="text-2xl font-bold text-gray-900">{t('customer.form.editTitle')}</h1>
+            <p className="text-gray-600 mt-2">{t('customer.form.editSubtitle')}</p>
           </div>
 
           <div className="bg-white rounded-lg shadow-sm p-6">
             <form onSubmit={handleSubmit} className="space-y-6">
               <Input
-                label="Customer Name *"
+                label={t('customer.form.nameLabel')}
                 value={formData.name}
                 onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
-                placeholder="Enter customer's full name"
+                placeholder={t('customer.form.namePlaceholder')}
                 required
               />
 
               <Input
-                label="Phone Number *"
+                label={t('customer.form.phoneLabel')}
                 type="tel"
                 inputMode="numeric"
                 pattern="\d{10}"
                 value={formData.phone}
                 onChange={(e) => setFormData(prev => ({ ...prev, phone: e.target.value }))}
-                placeholder="Enter 10-digit phone number"
-                helperText="Phone number must be exactly 10 digits"
+                placeholder={t('customer.form.phonePlaceholder')}
+                helperText={t('customer.form.phoneHelper')}
                 required
               />
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Subscription Package *
+                  {t('customer.form.packageLabel')}
                 </label>
                 {loadingPackages ? (
                   <div className="animate-pulse h-10 bg-gray-200 rounded-lg"></div>
                 ) : packages.length === 0 ? (
                   <div className="text-red-600 text-sm">
-                    No packages available. Please create packages first.
+                    {t('customer.form.noPackages')}
                     <Button
                       variant="secondary"
                       size="sm"
                       onClick={() => router.push('/admin/packages')}
                       className="ml-2"
                     >
-                      Create Packages
+                      {t('customer.form.createPackages')}
                     </Button>
                   </div>
                 ) : (
@@ -305,10 +334,10 @@ export default function EditCustomer() {
                     className="input-field"
                     required={!currentCustomer?.subscription}
                   >
-                    <option value="">Select a package</option>
+                    <option value="">{t('customer.form.selectPackage')}</option>
                     {packages.map((pkg) => (
                       <option key={pkg.id} value={pkg.id}>
-                        {pkg.name} ({pkg.meals_count || 0} meals, {pkg.salads_count || 0} salads)
+                        {pkg.name} ({pkg.meals_count || 0} {t('common.meals')}, {pkg.salads_count || 0} {t('common.salads')})
                       </option>
                     ))}
                   </select>
@@ -316,14 +345,18 @@ export default function EditCustomer() {
 
                 {currentCustomer?.subscription && (
                   <div className="mt-2 text-sm text-gray-600">
-                    <p>Current remaining: {currentCustomer.subscription?.remaining_meals || 0} meals, {currentCustomer.subscription?.remaining_salads || 0} salads</p>
+                    <p>{t('customer.form.currentRemaining')
+                      .replace('{meals}', String(currentCustomer.subscription?.remaining_meals || 0))
+                      .replace('{salads}', String(currentCustomer.subscription?.remaining_salads || 0))}</p>
                     {formData.packageId && formData.packageId !== currentCustomer.subscription?.package_id && (() => {
                       const selectedPackage = packages.find(p => p.id === formData.packageId);
                       if (selectedPackage) {
                         const balance = calculateNewBalance(selectedPackage);
                         return (
                           <p className="text-blue-600">
-                            New balance will be: {balance.newMeals} meals, {balance.newSalads} salads
+                            {t('customer.form.newBalance')
+                              .replace('{meals}', String(balance.newMeals))
+                              .replace('{salads}', String(balance.newSalads))}
                           </p>
                         );
                       }
@@ -335,16 +368,30 @@ export default function EditCustomer() {
 
               <div className="flex gap-4">
                 <Button type="submit" disabled={loading || loadingPackages}>
-                  {loading ? 'Updating Customer...' : 'Update Customer'}
+                  {loading ? t('customer.form.updatingButton') : t('customer.form.updateButton')}
                 </Button>
                 <Button
                   variant="secondary"
                   type="button"
                   onClick={() => router.push('/admin')}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
               </div>
+
+              {currentCustomer?.subscription && (
+                <div className="border-t pt-4">
+                  <Button
+                    variant="secondary"
+                    type="button"
+                    onClick={handleRenewSubscription}
+                    disabled={renewing}
+                    className="w-full"
+                  >
+                    {renewing ? t('customer.form.renewingButton') : t('customer.form.renewButton')}
+                  </Button>
+                </div>
+              )}
             </form>
           </div>
         </div>
@@ -354,29 +401,29 @@ export default function EditCustomer() {
       {showPackageChangeConfirm && pendingPackageChange && currentCustomer && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4">
-            <h3 className="text-lg font-semibold mb-4">Confirm Package Change</h3>
+            <h3 className="text-lg font-semibold mb-4">{t('customer.form.confirmChangeTitle')}</h3>
             <div className="mb-4">
               <p className="text-gray-700 mb-2">
-                You are changing {currentCustomer.name}'s package from:
+                {t('customer.form.confirmChangeText').replace('{name}', currentCustomer.name)}
               </p>
               <p className="font-medium">
-                Current: {currentCustomer.subscription?.remaining_meals || 0} meals, {currentCustomer.subscription?.remaining_salads || 0} salads
+                {t('customer.form.current')} {currentCustomer.subscription?.remaining_meals || 0} {t('common.meals')}, {currentCustomer.subscription?.remaining_salads || 0} {t('common.salads')}
               </p>
-              <p className="text-gray-700 my-2">to:</p>
+              <p className="text-gray-700 my-2">{t('customer.form.to')}</p>
               <p className="font-medium">
-                {pendingPackageChange.name} ({pendingPackageChange.meals_count || 0} meals, {pendingPackageChange.salads_count || 0} salads)
+                {pendingPackageChange.name} ({pendingPackageChange.meals_count || 0} {t('common.meals')}, {pendingPackageChange.salads_count || 0} {t('common.salads')})
               </p>
               <div className="mt-3 p-3 bg-blue-50 rounded">
                 <p className="text-blue-800">
-                  <strong>New balance will be:</strong>
+                  <strong>{t('customer.form.newBalanceWillBe')}</strong>
                 </p>
                 {pendingPackageChange && (
                   <>
                     <p className="text-blue-700">
-                      {calculateNewBalance(pendingPackageChange).newMeals} meals, {calculateNewBalance(pendingPackageChange).newSalads} salads
+                      {calculateNewBalance(pendingPackageChange).newMeals} {t('common.meals')}, {calculateNewBalance(pendingPackageChange).newSalads} {t('common.salads')}
                     </p>
                     <p className="text-sm text-blue-600 mt-1">
-                      (+{calculateNewBalance(pendingPackageChange).addedMeals} meals, +{calculateNewBalance(pendingPackageChange).addedSalads} salads)
+                      (+{calculateNewBalance(pendingPackageChange).addedMeals} {t('common.meals')}, +{calculateNewBalance(pendingPackageChange).addedSalads} {t('common.salads')})
                     </p>
                   </>
                 )}
@@ -384,10 +431,10 @@ export default function EditCustomer() {
             </div>
             <div className="flex gap-3">
               <Button onClick={confirmPackageChange} className="flex-1">
-                Confirm Change
+                {t('customer.form.confirmChange')}
               </Button>
               <Button variant="secondary" onClick={cancelPackageChange} className="flex-1">
-                Cancel
+                {t('common.cancel')}
               </Button>
             </div>
           </div>

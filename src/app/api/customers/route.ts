@@ -7,6 +7,7 @@ import {
   createCustomer,
   createSubscription,
   getPackageById,
+  autoBlockExpiredSubscriptions,
   updateCustomer, 
   deleteCustomer 
 } from '@/lib/models';
@@ -19,6 +20,9 @@ export async function GET(request: NextRequest) {
     
     const { searchParams } = new URL(request.url);
     const search = searchParams.get('search') || undefined;
+
+    // Self-healing: explicitly block expired subscriptions (idempotent, non-destructive).
+    await autoBlockExpiredSubscriptions();
     
     const customers = await getAllCustomersWithSubscriptions(search);
     

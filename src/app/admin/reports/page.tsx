@@ -7,10 +7,15 @@ import { useApi } from '@/hooks/useApi';
 import { Navigation } from '@/components/Navigation';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { useLocale } from '@/hooks/useLocale';
+import { usePolling } from '@/hooks/usePolling';
+import { getLowBalanceThreshold } from '@/lib/subscriptions';
+import { CustomerWithSubscription } from '@/types';
 
 export default function AdminReports() {
   const [orders, setOrders] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
+  const [customers, setCustomers] = useState<CustomerWithSubscription[]>([]);
   const [loading, setLoading] = useState(true);
   const [filters, setFilters] = useState({
     customer_phone: '',
@@ -22,6 +27,8 @@ export default function AdminReports() {
   const { user } = useAuth();
   const { get } = useApi();
   const router = useRouter();
+  const { t } = useLocale();
+  const lowThreshold = getLowBalanceThreshold();
 
   useEffect(() => {
     // Check if user is admin
@@ -33,12 +40,13 @@ export default function AdminReports() {
     loadData();
   }, [user, router]);
 
-  const loadData = async () => {
-    setLoading(true);
+  const loadData = async (showSpinner = true) => {
+    if (showSpinner) setLoading(true);
     try {
-      const [ordersResponse, usersResponse] = await Promise.all([
+      const [ordersResponse, usersResponse, customersResponse] = await Promise.all([
         get('/api/orders'),
-        get('/api/users')
+        get('/api/users'),
+        get('/api/customers')
       ]);
       
       if (ordersResponse.success && ordersResponse.data) {
@@ -48,11 +56,53 @@ export default function AdminReports() {
       if (usersResponse.success && usersResponse.data) {
         setUsers(usersResponse.data);
       }
+
+      if (customersResponse.success && customersResponse.data) {
+        setCustomers(customersResponse.data);
+      }
     } catch (error) {
       console.error('Error loading data:', error);
     } finally {
       setLoading(false);
     }
+  };
+
+  usePolling(() => loadData(false), 60000);
+
+  const getSummary = () => {
+    const now = Date.now();
+    const weekMs = 7 * 24 * 60 * 60 * 1000;
+
+    let activeSubs = 0;
+    let expired = 0;
+    let expiringSoon = 0;
+    let lowBalance = 0;
+
+    customers.forEach((customer) => {
+      const sub = customer.subscription;
+      if (!sub) return;
+      activeSubs += 1;
+
+      const endDate = sub.end_date ? new Date(sub.end_date).getTime() : null;
+      if (endDate === null || endDate < now) {
+        expired += 1;
+      } else if (endDate - now <= weekMs) {
+        expiringSoon += 1;
+      }
+
+      if (sub.remaining_meals <= lowThreshold || sub.remaining_salads <= lowThreshold) {
+        lowBalance += 1;
+      }
+    });
+
+    return {
+      totalCustomers: customers.length,
+      activeSubs,
+      expired,
+      expiringSoon,
+      lowBalance,
+      totalOrders: orders.length
+    };
   };
 
   const applyFilters = async () => {
@@ -106,41 +156,66 @@ export default function AdminReports() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <Navigation title="Admin Reports" />
+      <Navigation title={t('reports.title')} notificationsCustomers={customers} />
       
       <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
         <div className="px-4 py-6 sm:px-0">
           <div className="mb-6 flex justify-between items-center">
-            <h1 className="text-2xl font-bold text-gray-900">Orders Report</h1>
+            <h1 className="text-2xl font-bold text-gray-900">{t('reports.title')}</h1>
             <div className="space-x-2">
               <Button variant="secondary" onClick={() => router.push('/admin')}>
-                Back to Dashboard
+                {t('reports.backToDashboard')}
               </Button>
               <Button onClick={exportToCSV} disabled={orders.length === 0}>
-                Export CSV
+                {t('reports.exportCSV')}
               </Button>
             </div>
           </div>
 
+          {/* Summary Cards */}
+          {(() => {
+            const summary = getSummary();
+            const cards = [
+              { label: t('reports.summary.totalCustomers'), value: summary.totalCustomers, color: 'bg-blue-100 text-blue-800' },
+              { label: t('reports.summary.activeSubs'), value: summary.activeSubs, color: 'bg-green-100 text-green-800' },
+              { label: t('reports.summary.expired'), value: summary.expired, color: 'bg-red-100 text-red-800' },
+              { label: t('reports.summary.expiringSoon'), value: summary.expiringSoon, color: 'bg-yellow-100 text-yellow-800' },
+              { label: t('reports.summary.lowBalance'), value: summary.lowBalance, color: 'bg-orange-100 text-orange-800' },
+              { label: t('reports.summary.totalOrders'), value: summary.totalOrders, color: 'bg-purple-100 text-purple-800' }
+            ];
+            return (
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-6">
+                {cards.map((card) => (
+                  <div key={card.label} className="bg-white rounded-lg shadow-sm p-4">
+                    <div className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${card.color}`}>
+                      {card.label}
+                    </div>
+                    <p className="text-2xl font-bold text-gray-900 mt-2">{card.value}</p>
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
+
           {/* Filters */}
           <div className="bg-white rounded-lg shadow-sm p-6 mb-6">
-            <h2 className="text-lg font-semibold mb-4">Filters</h2>
+            <h2 className="text-lg font-semibold mb-4">{t('reports.filters')}</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               <Input
-                label="Customer Phone"
-                placeholder="Search by phone"
+                label={t('reports.customerPhone')}
+                placeholder={t('reports.phonePlaceholder')}
                 value={filters.customer_phone}
                 onChange={(e) => setFilters(prev => ({ ...prev, customer_phone: e.target.value }))}
               />
               
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Staff User</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">{t('reports.staffUser')}</label>
                 <select
                   value={filters.user_id}
                   onChange={(e) => setFilters(prev => ({ ...prev, user_id: e.target.value }))}
                   className="input-field"
                 >
-                  <option value="">All Users</option>
+                  <option value="">{t('reports.allUsers')}</option>
                   {users.map((user) => (
                     <option key={user.id} value={user.id}>
                       {user.name} ({user.role})
@@ -150,14 +225,14 @@ export default function AdminReports() {
               </div>
               
               <Input
-                label="Date From"
+                label={t('reports.dateFrom')}
                 type="date"
                 value={filters.date_from}
                 onChange={(e) => setFilters(prev => ({ ...prev, date_from: e.target.value }))}
               />
               
               <Input
-                label="Date To"
+                label={t('reports.dateTo')}
                 type="date"
                 value={filters.date_to}
                 onChange={(e) => setFilters(prev => ({ ...prev, date_to: e.target.value }))}
@@ -166,7 +241,7 @@ export default function AdminReports() {
             
             <div className="mt-4">
               <Button onClick={applyFilters}>
-                Apply Filters
+                {t('reports.applyFilters')}
               </Button>
               <Button
                 variant="secondary"
@@ -176,7 +251,7 @@ export default function AdminReports() {
                 }}
                 className="ml-2"
               >
-                Clear Filters
+                {t('reports.clearFilters')}
               </Button>
             </div>
           </div>
@@ -188,19 +263,19 @@ export default function AdminReports() {
                 <thead className="bg-gray-50">
                   <tr>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Customer Name
+                      {t('reports.colCustomer')}
                     </th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Phone Number
+                      {t('reports.colPhone')}
                     </th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Date & Time
+                      {t('reports.colDateTime')}
                     </th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Item Type
+                      {t('reports.colItem')}
                     </th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Taken By
+                      {t('reports.colTakenBy')}
                     </th>
                   </tr>
                 </thead>
@@ -214,7 +289,7 @@ export default function AdminReports() {
                   ) : orders.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="px-6 py-4 text-center text-gray-500">
-                        No orders found.
+                        {t('reports.noOrders')}
                       </td>
                     </tr>
                   ) : (
@@ -235,7 +310,7 @@ export default function AdminReports() {
                               ? 'bg-green-100 text-green-800' 
                               : 'bg-blue-100 text-blue-800'
                           }`}>
-                            {order.item_type}
+                            {order.item_type === 'meal' ? t('admin.meal') : t('admin.salad')}
                           </span>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">

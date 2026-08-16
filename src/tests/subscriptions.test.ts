@@ -5,6 +5,7 @@ import {
   SUBSCRIPTION_EXPIRY_WARNING_DAYS,
   getDaysUntilExpiry,
   getSubscriptionEndDate,
+  getRenewalEndDate,
   getSubscriptionExpiryStatus,
   isSubscriptionExpired,
   isSubscriptionExpiringSoon,
@@ -30,6 +31,25 @@ test('getSubscriptionEndDate respects a custom duration', () => {
   const end = getSubscriptionEndDate(start, 14);
   const diffDays = (end.getTime() - start.getTime()) / daysInMs(1);
   assert.equal(diffDays, 14);
+});
+
+test('getRenewalEndDate extends an active subscription from its current end date', () => {
+  const currentEnd = dateDaysFromNow(10);
+  const renewed = getRenewalEndDate(currentEnd);
+  const diffDays = (renewed.getTime() - currentEnd.getTime()) / daysInMs(1);
+  assert.equal(diffDays, DEFAULT_SUBSCRIPTION_DURATION_DAYS);
+});
+
+test('getRenewalEndDate starts from today when the subscription already expired', () => {
+  const renewed = getRenewalEndDate(dateDaysFromNow(-5));
+  const diffDays = (renewed.getTime() - Date.now()) / daysInMs(1);
+  assert.ok(diffDays >= DEFAULT_SUBSCRIPTION_DURATION_DAYS - 1 && diffDays <= DEFAULT_SUBSCRIPTION_DURATION_DAYS);
+});
+
+test('getRenewalEndDate starts from today when there is no end date', () => {
+  const renewed = getRenewalEndDate(null);
+  const diffDays = (renewed.getTime() - Date.now()) / daysInMs(1);
+  assert.ok(diffDays >= DEFAULT_SUBSCRIPTION_DURATION_DAYS - 1 && diffDays <= DEFAULT_SUBSCRIPTION_DURATION_DAYS);
 });
 
 test('getDaysUntilExpiry returns null when no end date', () => {
@@ -153,4 +173,17 @@ test('buildSubscriptionNotifications alerts for expired and expiring subscriptio
   ]);
   assert.ok(items.some((i) => i.id === 'expired-expired'));
   assert.ok(items.some((i) => i.id === 'soon-expiring'));
+});
+
+test('buildSubscriptionNotifications supports Arabic', () => {
+  const items = buildSubscriptionNotifications(
+    [customerWith({ id: 'c1', name: 'علي', meals: 2, salads: 1, endDate: dateDaysFromNow(-1) })],
+    'ar'
+  );
+  assert.ok(items.some((i) => i.id === 'c1-expired'));
+  const low = items.find((i) => i.id === 'c1-balance');
+  assert.ok(low);
+  assert.ok(low.detail!.includes('وجبتان'));
+  assert.ok(low.detail!.includes('سلطة'));
+  assert.ok(low.detail!.includes('متبقي'));
 });

@@ -2,32 +2,37 @@
 
 import { CustomerWithSubscription } from '@/types';
 import { useSubscriptionAlerts } from '@/hooks/useSubscriptionAlerts';
-import { formatExpiryDate } from '@/lib/subscriptions';
+import { useLocale } from '@/hooks/useLocale';
+import { formatExpiryDate, SUBSCRIPTION_EXPIRY_WARNING_DAYS } from '@/lib/subscriptions';
 
 interface SubscriptionAlertsProps {
   customers: CustomerWithSubscription[];
 }
 
-const renderAlertList = (customers: CustomerWithSubscription[]) => (
-  <ul className="mt-2 space-y-1 list-disc list-inside">
-    {customers.map((customer) => (
-      <li key={customer.id}>
-        <span className="font-medium">{customer.name}</span>{' '}
-        <span className="text-gray-600">({customer.phone})</span>{' '}
-        {customer.subscription?.end_date && (
-          <span className="text-gray-500">- expires {formatExpiryDate(customer.subscription.end_date)}</span>
-        )}
-      </li>
-    ))}
-  </ul>
-);
-
 export const SubscriptionAlerts: React.FC<SubscriptionAlertsProps> = ({ customers }) => {
   const { expiringSoon, expired } = useSubscriptionAlerts(customers);
+  const { locale } = useLocale();
 
   if (expiringSoon.length === 0 && expired.length === 0) {
     return null;
   }
+
+  const renderAlertList = (list: CustomerWithSubscription[]) => (
+    <ul className="mt-2 space-y-1 list-disc list-inside">
+      {list.map((customer) => (
+        <li key={customer.id}>
+          <span className="font-medium">{customer.name}</span>{' '}
+          <span className="text-gray-600">({customer.phone})</span>{' '}
+          {customer.subscription?.end_date && (
+            <span className="text-gray-500">
+              - {locale === 'ar' ? 'ينتهي في' : 'expires'}{' '}
+              {formatExpiryDate(customer.subscription.end_date)}
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
 
   return (
     <div className="space-y-4 mb-6">
@@ -41,10 +46,16 @@ export const SubscriptionAlerts: React.FC<SubscriptionAlertsProps> = ({ customer
             </div>
             <div className="ml-3">
               <h3 className="text-sm font-medium text-yellow-800">
-                Subscription Expiring Soon ({expiringSoon.length})
+                {locale === 'ar'
+                  ? `اشتراكات على وشك الانتهاء (${expiringSoon.length})`
+                  : `Subscription Expiring Soon (${expiringSoon.length})`}
               </h3>
               <div className="mt-1 text-sm text-yellow-700">
-                <p>The following subscriptions are ending within the next 7 days.</p>
+                <p>
+                  {locale === 'ar'
+                    ? `الاشتراكات التالية ستنتهي خلال ${SUBSCRIPTION_EXPIRY_WARNING_DAYS} أيام.`
+                    : `The following subscriptions are ending within the next ${SUBSCRIPTION_EXPIRY_WARNING_DAYS} days.`}
+                </p>
                 {renderAlertList(expiringSoon)}
               </div>
             </div>
@@ -62,10 +73,16 @@ export const SubscriptionAlerts: React.FC<SubscriptionAlertsProps> = ({ customer
             </div>
             <div className="ml-3">
               <h3 className="text-sm font-medium text-red-800">
-                Subscription Expired ({expired.length})
+                {locale === 'ar'
+                  ? `اشتراكات منتهية (${expired.length})`
+                  : `Subscription Expired (${expired.length})`}
               </h3>
               <div className="mt-1 text-sm text-red-700">
-                <p>The following subscriptions have ended.</p>
+                <p>
+                  {locale === 'ar'
+                    ? 'الاشتراكات التالية انتهت.'
+                    : 'The following subscriptions have ended.'}
+                </p>
                 {renderAlertList(expired)}
               </div>
             </div>

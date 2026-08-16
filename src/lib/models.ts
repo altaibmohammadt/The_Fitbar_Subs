@@ -1,7 +1,12 @@
 import { query } from './database';
 import { User, Customer, Package, Subscription, Order, AuthUser, CustomerWithSubscription } from '@/types';
 import { hashPassword, comparePassword } from './auth';
-import { getSubscriptionEndDate, getOrderTakingDisabledReason, isOrderTakingEnabled } from './subscriptions';
+import {
+  getSubscriptionEndDate,
+  getRenewalEndDate,
+  getOrderTakingDisabledReason,
+  isOrderTakingEnabled,
+} from './subscriptions';
 
 // User operations
 export const createUser = async (userData: {
@@ -423,6 +428,44 @@ export const updateSubscriptionTakingOrders = async (
     [takingOrders, subscription.id]
   );
   return result.rows[0] || null;
+};
+
+// Renew a customer's current subscription:
+// extends end_date (from today if expired, else from current end date),
+// refills the balance from the package, and re-enables order-taking (auto mode).
+export const renewSubscription = async (customerId: string): Promise<Subscription | null> => {
+  const subscription = await getSubscriptionByCustomer(customerId);
+  if (!subscription) return null;
+
+  const newEndDate = getRenewalEndDate(subscription.end_date);
+
+  const result = await query(
+    `UPDATE subscriptions
+     SET end_date = $1,
+         remaining_meals = $2,
+         remaining_salads = $3,
+         taking_orders = NULL,
+         active = true
+     WHERE id = $4
+     RETURNING *`,
+    [newEndDate, subscription.meals_count, subscription.salads_count, subscription.id]
+  );
+  return result.rows[0] || null;
+};
+
+// Non-destructive maintenance: explicitly mark expired subscriptions as blocked
+// (taking_orders = false) when still in auto mode. Keeps active=true and the
+// balance/package intact so nothing is hidden or deleted.
+export const autoBlockExpiredSubscriptions = async (): Promise<number> => {
+  const result = await query(
+    `UPDATE subscriptions
+     SET taking_orders = false
+     WHERE active = true
+       AND taking_orders IS NULL
+       AND end_date IS NOT NULL
+       AND end_date < NOW()`
+  );
+  return result.rowCount || 0;
 };
 
 // Order operations

@@ -8,7 +8,9 @@ import { Navigation } from '@/components/Navigation';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { SubscriptionAlerts } from '@/components/SubscriptionAlerts';
-import { isOrderTakingEnabled, getOrderTakingDisabledReason } from '@/lib/subscriptions';
+import { isOrderTakingEnabled, getOrderTakingDisabledReason, getLowBalanceThreshold } from '@/lib/subscriptions';
+import { useLocale } from '@/hooks/useLocale';
+import { usePolling } from '@/hooks/usePolling';
 import { Customer, CustomerWithSubscription, Order } from '@/types';
 
 export default function AdminDashboard() {
@@ -28,21 +30,36 @@ export default function AdminDashboard() {
   const { user } = useAuth();
   const { get, post, put } = useApi();
   const router = useRouter();
+  const { locale, t } = useLocale();
+  const lowThreshold = getLowBalanceThreshold();
+
+  const translateBlockReason = (reason: string | null) => {
+    if (!reason) return null;
+    if (reason === 'Subscription has expired') return t('order.blockedExpired');
+    if (reason === 'Order taking is disabled for this customer') return t('order.blockedDisabled');
+    return reason;
+  };
+
+  const typeNoun = (type: 'meal' | 'salad') => {
+    if (locale !== 'ar') return type;
+    return type === 'meal' ? 'وجبة' : 'سلطة';
+  };
 
   // Helper functions for balance checking
   const getBalanceStatus = (type: 'meal' | 'salad') => {
     if (!customer?.subscription) {
-      return { status: 'no-subscription', message: 'No active subscription', color: 'red' };
+      return { status: 'no-subscription', message: t('admin.noBalanceNoSub'), color: 'red' };
     }
 
     const remaining = type === 'meal' ? customer.subscription.remaining_meals : customer.subscription.remaining_salads;
+    const noun = typeNoun(type);
 
     if (remaining <= 0) {
-      return { status: 'zero', message: `No ${type}s remaining`, color: 'red' };
-    } else if (remaining <= 2) {
-      return { status: 'low', message: `Low balance: only ${remaining} ${type}${remaining === 1 ? '' : 's'} remaining`, color: 'yellow' };
+      return { status: 'zero', message: locale === 'ar' ? `لا توجد ${noun} متبقية` : `No ${type}s remaining`, color: 'red' };
+    } else if (remaining <= lowThreshold) {
+      return { status: 'low', message: locale === 'ar' ? `رصيد منخفض: ${remaining} ${noun} متبقية فقط` : `Low balance: only ${remaining} ${type}${remaining === 1 ? '' : 's'} remaining`, color: 'yellow' };
     } else {
-      return { status: 'sufficient', message: `${remaining} ${type}${remaining === 1 ? '' : 's'} remaining`, color: 'green' };
+      return { status: 'sufficient', message: locale === 'ar' ? `${remaining} ${noun} متبقية` : `${remaining} ${type}${remaining === 1 ? '' : 's'} remaining`, color: 'green' };
     }
   };
 
@@ -54,7 +71,7 @@ export default function AdminDashboard() {
 
   const getOrderTakingBlockReason = () => {
     if (!customer?.subscription) return null;
-    return getOrderTakingDisabledReason(customer.subscription.end_date, customer.subscription.taking_orders);
+    return translateBlockReason(getOrderTakingDisabledReason(customer.subscription.end_date, customer.subscription.taking_orders));
   };
 
   useEffect(() => {
@@ -77,19 +94,19 @@ export default function AdminDashboard() {
     setFilteredCustomers(filtered);
   }, [customers, searchTerm]);
 
-  const loadCustomers = async () => {
-    setLoading(true);
+  const loadCustomers = async (showSpinner = true) => {
+    if (showSpinner) setLoading(true);
     try {
       const response = await get('/api/customers');
       if (response.success && response.data) {
         setCustomers(response.data);
       } else {
         console.error('Failed to load customers:', response.error);
-        alert('Failed to load customers. Please try again.');
+        alert(t('admin.customersLoadFailed'));
       }
     } catch (error) {
       console.error('Error loading customers:', error);
-      alert('Error connecting to server. Please check your connection.');
+      alert(t('admin.connectionError'));
     } finally {
       setLoading(false);
     }
@@ -108,7 +125,7 @@ export default function AdminDashboard() {
 
   const searchCustomer = async () => {
     if (!searchPhone || !/^\d{10}$/.test(searchPhone)) {
-      alert('Please enter a valid 10-digit phone number');
+      alert(t('admin.enterValidPhone'));
       return;
     }
 
@@ -119,10 +136,10 @@ export default function AdminDashboard() {
         setCustomer(response.data);
       } else {
         setCustomer(null);
-        alert('Customer not found');
+        alert(t('admin.customerNotFound'));
       }
     } catch (error) {
-      alert('Error searching for customer');
+      alert(t('admin.searchError'));
     } finally {
       setLoadingOrder(false);
     }
@@ -150,21 +167,21 @@ export default function AdminDashboard() {
       });
 
       if (response.success) {
-        alert('Order recorded successfully!');
+        alert(t('admin.orderRecorded'));
         setCustomer(null);
         setSearchPhone('');
         setItemType('meal');
         loadOrders(); // Refresh orders list
       } else {
-        alert(response.error || 'Failed to record order');
+        alert(response.error || t('admin.orderFailed'));
       }
     } catch (error) {
-      alert('Error recording order');
+      alert(t('admin.orderError'));
     }
   };
 
   const handleDeleteCustomer = async (phone: string) => {
-    if (!confirm('Are you sure you want to delete this customer? This action cannot be undone.')) {
+    if (!confirm(t('admin.deleteConfirm'))) {
       return;
     }
 
@@ -180,13 +197,13 @@ export default function AdminDashboard() {
 
       if (result.success) {
         setCustomers(prev => prev.filter(customer => customer.phone !== phone));
-        alert('Customer deleted successfully');
+        alert(t('admin.customerDeleted'));
       } else {
-        alert(result.error || 'Failed to delete customer');
+        alert(result.error || t('admin.deleteFailed'));
       }
     } catch (error) {
       console.error('Error deleting customer:', error);
-      alert('Error connecting to server. Please try again.');
+      alert(t('admin.connectionError'));
     }
   };
 
@@ -194,20 +211,45 @@ export default function AdminDashboard() {
     if (!c.subscription) return;
 
     const currentlyEnabled = isOrderTakingEnabled(c.subscription.end_date, c.subscription.taking_orders);
-    const action = currentlyEnabled ? 'disable' : 'enable';
-    if (!confirm(`Are you sure you want to ${action} order taking for ${c.name}?`)) return;
+    const action = currentlyEnabled ? t('admin.toggleDisable') : t('admin.toggleEnable');
+    if (!confirm(t('admin.toggleConfirm').replace('{action}', action).replace('{name}', c.name))) return;
 
     try {
       const response = await put(`/api/customers/${c.phone}`, { takingOrders: !currentlyEnabled });
       if (response.success) {
-        loadCustomers();
+        loadCustomers(false);
       } else {
-        alert(response.error || 'Failed to update order-taking');
+        alert(response.error || t('admin.toggleUpdateFailed'));
       }
     } catch (error) {
-      alert('Error updating order-taking');
+      alert(t('admin.toggleUpdateError'));
     }
   };
+
+  const handleRenewSubscription = async (c: CustomerWithSubscription) => {
+    if (!c.subscription) return;
+
+    if (!confirm(t('customer.form.renewConfirm').replace('{name}', c.name).replace('{days}', '60'))) return;
+
+    try {
+      const response = await post(`/api/customers/${c.phone}/renew`);
+      if (response.success) {
+        alert(t('customer.form.renewed'));
+        loadCustomers(false);
+      } else {
+        alert(response.error || t('customer.form.renewFailed'));
+      }
+    } catch (error) {
+      alert(t('customer.form.renewError'));
+    }
+  };
+
+  const refreshData = () => {
+    loadCustomers(false);
+    loadOrders();
+  };
+
+  usePolling(refreshData, 60000);
 
   const renderTabButton = (tab: string, label: string) => (
     <button
@@ -231,15 +273,15 @@ export default function AdminDashboard() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <Navigation title="Admin Dashboard" notificationsCustomers={customers} />
+      <Navigation title={t('admin.title')} notificationsCustomers={customers} />
 
       <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
         <div className="px-4 py-6 sm:px-0">
 
           {/* Header */}
           <div className="mb-6">
-            <h1 className="text-3xl font-bold text-gray-900 mb-2">Admin Dashboard</h1>
-            <p className="text-gray-600">Manage customers, take orders, and view reports</p>
+            <h1 className="text-3xl font-bold text-gray-900 mb-2">{t('admin.title')}</h1>
+            <p className="text-gray-600">{t('admin.subtitle')}</p>
           </div>
 
           {/* Subscription expiry notifications */}
@@ -247,9 +289,9 @@ export default function AdminDashboard() {
 
           {/* Tab Navigation */}
           <div className="mb-6 flex space-x-2 border-b border-gray-200">
-            {renderTabButton('dashboard', '📊 Dashboard')}
-            {renderTabButton('customers', '👥 Customers')}
-            {renderTabButton('orders', '🛒 Take Orders')}
+            {renderTabButton('dashboard', t('admin.tab.dashboard'))}
+            {renderTabButton('customers', t('admin.tab.customers'))}
+            {renderTabButton('orders', t('admin.tab.orders'))}
           </div>
 
           {/* Dashboard Tab */}
@@ -263,7 +305,7 @@ export default function AdminDashboard() {
                       <span className="text-2xl">👥</span>
                     </div>
                     <div className="ml-4">
-                      <h3 className="text-lg font-medium text-gray-900">Total Customers</h3>
+                      <h3 className="text-lg font-medium text-gray-900">{t('admin.stat.totalCustomers')}</h3>
                       <p className="text-2xl font-bold text-blue-600">{customers.length}</p>
                     </div>
                   </div>
@@ -275,7 +317,7 @@ export default function AdminDashboard() {
                       <span className="text-2xl">🛒</span>
                     </div>
                     <div className="ml-4">
-                      <h3 className="text-lg font-medium text-gray-900">Total Orders</h3>
+                      <h3 className="text-lg font-medium text-gray-900">{t('admin.stat.totalOrders')}</h3>
                       <p className="text-2xl font-bold text-green-600">{orders.length}</p>
                     </div>
                   </div>
@@ -287,7 +329,7 @@ export default function AdminDashboard() {
                       <span className="text-2xl">🍽️</span>
                     </div>
                     <div className="ml-4">
-                      <h3 className="text-lg font-medium text-gray-900">Today's Orders</h3>
+                      <h3 className="text-lg font-medium text-gray-900">{t('admin.stat.todayOrders')}</h3>
                       <p className="text-2xl font-bold text-purple-600">
                         {orders.filter(order =>
                           new Date(order.created_at).toDateString() === new Date().toDateString()
@@ -300,10 +342,10 @@ export default function AdminDashboard() {
 
               {/* Quick Actions */}
               <div className="bg-white p-6 rounded-lg shadow-sm">
-                <h3 className="text-lg font-medium text-gray-900 mb-4">Quick Actions</h3>
+                <h3 className="text-lg font-medium text-gray-900 mb-4">{t('admin.quickActions')}</h3>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                   <Button onClick={() => setActiveTab('orders')} className="w-full">
-                    Take Order
+                    {t('admin.takeOrder')}
                   </Button>
                   {user.role === 'admin' && (
                     <>
@@ -312,28 +354,28 @@ export default function AdminDashboard() {
                         onClick={() => router.push('/admin/customers/new')}
                         className="w-full"
                       >
-                        Add Customer
+                        {t('admin.addCustomer')}
                       </Button>
                       <Button
                         variant="secondary"
                         onClick={() => router.push('/admin/packages')}
                         className="w-full"
                       >
-                        Manage Packages
+                        {t('admin.managePackages')}
                       </Button>
                       <Button
                         variant="secondary"
                         onClick={() => router.push('/admin/users')}
                         className="w-full"
                       >
-                        Manage Users
+                        {t('admin.manageUsers')}
                       </Button>
                       <Button
                         variant="secondary"
                         onClick={() => router.push('/admin/reports')}
                         className="w-full"
                       >
-                        View Reports
+                        {t('admin.viewReports')}
                       </Button>
                     </>
                   )}
@@ -346,11 +388,11 @@ export default function AdminDashboard() {
           {activeTab === 'customers' && (
             <div className="space-y-6">
               <div className="flex justify-between items-center">
-                <h2 className="text-2xl font-bold text-gray-900">Customer Management</h2>
+                <h2 className="text-2xl font-bold text-gray-900">{t('admin.customerManagement')}</h2>
                 <div className="space-x-2">
                   {user.role === 'admin' && (
                     <Button onClick={() => router.push('/admin/customers/new')}>
-                      Add New Customer
+                      {t('admin.addNewCustomer')}
                     </Button>
                   )}
                 </div>
@@ -360,7 +402,7 @@ export default function AdminDashboard() {
               <div>
                 <input
                   type="text"
-                  placeholder="Search by name or phone..."
+                  placeholder={t('admin.searchPlaceholder')}
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   className="input-field max-w-md"
@@ -374,19 +416,19 @@ export default function AdminDashboard() {
                     <thead className="bg-gray-50">
                       <tr>
                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Name
+                          {t('common.name')}
                         </th>
                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Phone
+                          {t('common.phone')}
                         </th>
                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Created At
+                          {t('common.createdAt')}
                         </th>
                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Subscription
+                          {t('common.subscription')}
                         </th>
                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Actions
+                          {t('common.actions')}
                         </th>
                       </tr>
                     </thead>
@@ -400,7 +442,7 @@ export default function AdminDashboard() {
                       ) : filteredCustomers.length === 0 ? (
                         <tr>
                           <td colSpan={5} className="px-6 py-4 text-center text-gray-500">
-                            {searchTerm ? 'No customers found matching your search.' : 'No customers found.'}
+                            {searchTerm ? t('admin.noCustomersSearch') : t('admin.noCustomers')}
                           </td>
                         </tr>
                       ) : (
@@ -423,12 +465,12 @@ export default function AdminDashboard() {
                                   </div>
                                   <div className="flex items-center space-x-2 text-xs">
                                     <span className={`font-medium ${customer.subscription.remaining_meals <= 0 ? 'text-red-600' :
-                                      customer.subscription.remaining_meals <= 2 ? 'text-yellow-600' : 'text-green-600'
+                                      customer.subscription.remaining_meals <= lowThreshold ? 'text-yellow-600' : 'text-green-600'
                                       }`}>
                                       🍽️ {customer.subscription.remaining_meals}
                                     </span>
                                     <span className={`font-medium ${customer.subscription.remaining_salads <= 0 ? 'text-red-600' :
-                                      customer.subscription.remaining_salads <= 2 ? 'text-yellow-600' : 'text-green-600'
+                                      customer.subscription.remaining_salads <= lowThreshold ? 'text-yellow-600' : 'text-green-600'
                                       }`}>
                                       🥗 {customer.subscription.remaining_salads}
                                     </span>
@@ -441,26 +483,34 @@ export default function AdminDashboard() {
                                     return 'text-green-600';
                                   })()}`}>
                                     {customer.subscription.end_date
-                                      ? `Expires ${new Date(customer.subscription.end_date).toLocaleDateString()}`
-                                      : 'No expiry set'}
+                                      ? `${t('common.expires')} ${new Date(customer.subscription.end_date).toLocaleDateString()}`
+                                      : t('common.noExpirySet')}
                                   </div>
                                   {user.role === 'admin' && (
-                                    <button
-                                      onClick={() => handleToggleTakingOrders(customer)}
-                                      className={`mt-1 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${isOrderTakingEnabled(customer.subscription.end_date, customer.subscription.taking_orders)
-                                        ? 'bg-green-100 text-green-800'
-                                        : 'bg-red-100 text-red-800'
-                                        }`}
-                                    >
-                                      {isOrderTakingEnabled(customer.subscription.end_date, customer.subscription.taking_orders)
-                                        ? '✓ Taking Orders'
-                                        : '✕ Taking Orders Off'}
-                                    </button>
+                                    <div className="flex flex-wrap items-center gap-1 mt-1">
+                                      <button
+                                        onClick={() => handleToggleTakingOrders(customer)}
+                                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${isOrderTakingEnabled(customer.subscription.end_date, customer.subscription.taking_orders)
+                                          ? 'bg-green-100 text-green-800'
+                                          : 'bg-red-100 text-red-800'
+                                          }`}
+                                      >
+                                        {isOrderTakingEnabled(customer.subscription.end_date, customer.subscription.taking_orders)
+                                          ? t('admin.takingOrdersOn')
+                                          : t('admin.takingOrdersOff')}
+                                      </button>
+                                      <button
+                                        onClick={() => handleRenewSubscription(customer)}
+                                        className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 hover:bg-blue-200"
+                                      >
+                                        {t('common.renew')}
+                                      </button>
+                                    </div>
                                   )}
                                 </div>
                               ) : (
                                 <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
-                                  No subscription
+                                  {t('common.noSubscription')}
                                 </span>
                               )}
                             </td>
@@ -471,14 +521,14 @@ export default function AdminDashboard() {
                                     size="sm"
                                     onClick={() => router.push(`/admin/customers/${customer.phone}/edit`)}
                                   >
-                                    Edit
+                                    {t('common.edit')}
                                   </Button>
                                   <Button
                                     size="sm"
                                     variant="danger"
                                     onClick={() => handleDeleteCustomer(customer.phone)}
                                   >
-                                    Delete
+                                    {t('common.delete')}
                                   </Button>
                                 </>
                               )}
@@ -497,27 +547,27 @@ export default function AdminDashboard() {
           {activeTab === 'orders' && (
             <div className="space-y-6">
               <div className="text-center mb-8">
-                <h2 className="text-2xl font-bold text-gray-900 mb-2">Take Customer Order</h2>
-                <p className="text-gray-600">Search for a customer to record their meal/salad order</p>
+                <h2 className="text-2xl font-bold text-gray-900 mb-2">{t('admin.takeOrderTitle')}</h2>
+                <p className="text-gray-600">{t('admin.takeOrderSubtitle')}</p>
               </div>
 
               {/* Search Section */}
               <div className="bg-white rounded-lg shadow-sm p-6 max-w-2xl mx-auto">
-                <h3 className="text-xl font-semibold mb-4">Search Customer</h3>
+                <h3 className="text-xl font-semibold mb-4">{t('admin.searchCustomer')}</h3>
                 <div className="flex gap-4 items-end">
                   <div className="flex-1">
                     <Input
-                      label="Phone Number"
+                      label={t('admin.phoneNumber')}
                       type="tel"
                       inputMode="numeric"
                       pattern="\d{10}"
-                      placeholder="Enter 10-digit phone number"
+                      placeholder={t('admin.phonePlaceholder')}
                       value={searchPhone}
                       onChange={(e) => setSearchPhone(e.target.value)}
                     />
                   </div>
                   <Button onClick={searchCustomer} disabled={loadingOrder}>
-                    {loadingOrder ? 'Searching...' : 'Search'}
+                    {loadingOrder ? t('common.searching') : t('common.search')}
                   </Button>
                 </div>
               </div>
@@ -525,14 +575,14 @@ export default function AdminDashboard() {
               {/* Customer Found - Order Section */}
               {customer && (
                 <div className="bg-white rounded-lg shadow-sm p-6 max-w-2xl mx-auto">
-                  <h3 className="text-xl font-semibold mb-4 text-green-600">Customer Found</h3>
+                  <h3 className="text-xl font-semibold mb-4 text-green-600">{t('admin.customerFound')}</h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
                     <div>
-                      <label className="block text-sm font-medium text-gray-700">Name</label>
+                      <label className="block text-sm font-medium text-gray-700">{t('common.name')}</label>
                       <p className="text-lg font-semibold">{customer.name}</p>
                     </div>
                     <div>
-                      <label className="block text-sm font-medium text-gray-700">Phone</label>
+                      <label className="block text-sm font-medium text-gray-700">{t('common.phone')}</label>
                       <p className="text-lg">{customer.phone}</p>
                     </div>
                   </div>
@@ -540,64 +590,64 @@ export default function AdminDashboard() {
                   {/* Balance Information */}
                   {customer.subscription ? (
                     <div className="mb-6 p-4 bg-gray-50 rounded-lg">
-                      <h4 className="text-lg font-semibold mb-3">Current Balance</h4>
+                      <h4 className="text-lg font-semibold mb-3">{t('admin.currentBalance')}</h4>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="flex items-center justify-between p-3 bg-white rounded border">
-                          <span className="font-medium">🍽️ Meals:</span>
+                          <span className="font-medium">🍽️ {t('common.meals')}:</span>
                           <div className="text-right">
                             <span className={`font-bold ${customer.subscription.remaining_meals <= 0 ? 'text-red-600' :
-                              customer.subscription.remaining_meals <= 2 ? 'text-yellow-600' : 'text-green-600'
+                              customer.subscription.remaining_meals <= lowThreshold ? 'text-yellow-600' : 'text-green-600'
                               }`}>
                               {customer.subscription.remaining_meals}
                             </span>
-                            <span className="text-sm text-gray-500 ml-1">remaining</span>
+                            <span className="text-sm text-gray-500 ml-1">{t('common.remaining')}</span>
                           </div>
                         </div>
                         <div className="flex items-center justify-between p-3 bg-white rounded border">
-                          <span className="font-medium">🥗 Salads:</span>
+                          <span className="font-medium">🥗 {t('common.salads')}:</span>
                           <div className="text-right">
                             <span className={`font-bold ${customer.subscription.remaining_salads <= 0 ? 'text-red-600' :
-                              customer.subscription.remaining_salads <= 2 ? 'text-yellow-600' : 'text-green-600'
+                              customer.subscription.remaining_salads <= lowThreshold ? 'text-yellow-600' : 'text-green-600'
                               }`}>
                               {customer.subscription.remaining_salads}
                             </span>
-                            <span className="text-sm text-gray-500 ml-1">remaining</span>
+                            <span className="text-sm text-gray-500 ml-1">{t('common.remaining')}</span>
                           </div>
                         </div>
                       </div>
                       <div className="mt-3 text-sm text-gray-600">
-                        Package: <span className="font-medium">{customer.subscription.package.name}</span>
+                        {t('common.package')}: <span className="font-medium">{customer.subscription.package.name}</span>
                       </div>
                       <div className="mt-1 text-sm">
                         {customer.subscription.end_date ? (() => {
                           const days = Math.ceil((new Date(customer.subscription.end_date).getTime() - Date.now()) / (24 * 60 * 60 * 1000));
                           if (days < 0) {
-                            return <span className="text-red-600 font-medium">⛔ Subscription expired on {new Date(customer.subscription.end_date).toLocaleDateString()}</span>;
+                            return <span className="text-red-600 font-medium">⛔ {t('common.expiredOn')} {new Date(customer.subscription.end_date).toLocaleDateString()}</span>;
                           }
                           if (days <= 7) {
-                            return <span className="text-yellow-600 font-medium">⚠️ Subscription expires in {days} day{days === 1 ? '' : 's'} ({new Date(customer.subscription.end_date).toLocaleDateString()})</span>;
+                            return <span className="text-yellow-600 font-medium">⚠️ {t('common.expiresIn')} {days} {days === 1 ? t('common.day') : t('common.days')} ({new Date(customer.subscription.end_date).toLocaleDateString()})</span>;
                           }
-                          return <span className="text-gray-600">Expires {new Date(customer.subscription.end_date).toLocaleDateString()}</span>;
+                          return <span className="text-gray-600">{t('common.expires')} {new Date(customer.subscription.end_date).toLocaleDateString()}</span>;
                         })() : (
-                          <span className="text-gray-400">No expiry date set</span>
+                          <span className="text-gray-400">{t('common.noExpiryDate')}</span>
                         )}
                       </div>
                     </div>
                   ) : (
                     <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg">
-                      <p className="text-red-700 font-medium">No active subscription found for this customer</p>
+                      <p className="text-red-700 font-medium">{t('admin.noActiveSubscription')}</p>
                     </div>
                   )}
 
                   <div className="mb-6">
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Item Type</label>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">{t('admin.itemType')}</label>
                     <select
                       value={itemType}
                       onChange={(e) => setItemType(e.target.value as 'meal' | 'salad')}
                       className="input-field max-w-xs"
                     >
-                      <option value="meal">🍽️ Meal</option>
-                      <option value="salad">🥗 Salad</option>
+                      <option value="meal">{t('admin.meal')}</option>
+                      <option value="salad">{t('admin.salad')}</option>
                     </select>
 
                     {/* Balance warning for selected item */}
@@ -632,13 +682,13 @@ export default function AdminDashboard() {
                   >
                     {(() => {
                       if (canOrderItem(itemType)) {
-                        return `Record ${itemType.charAt(0).toUpperCase() + itemType.slice(1)} Taken`;
+                        return t('admin.recordTaken').replace('{type}', locale === 'ar' ? (itemType === 'meal' ? 'وجبة' : 'سلطة') : itemType.charAt(0).toUpperCase() + itemType.slice(1));
                       }
                       const blockReason = getOrderTakingBlockReason();
                       if (blockReason) {
-                        return `Cannot Order — ${blockReason}`;
+                        return t('admin.cannotOrder').replace('{reason}', blockReason);
                       }
-                      return `Cannot Order ${itemType.charAt(0).toUpperCase() + itemType.slice(1)} (Insufficient Balance)`;
+                      return t('admin.cannotOrderInsufficient').replace('{type}', locale === 'ar' ? (itemType === 'meal' ? 'وجبة' : 'سلطة') : itemType.charAt(0).toUpperCase() + itemType.slice(1));
                     })()}
                   </Button>
                 </div>
@@ -647,19 +697,19 @@ export default function AdminDashboard() {
               {/* Recent Orders */}
               {orders.length > 0 && (
                 <div className="bg-white rounded-lg shadow-sm p-6">
-                  <h3 className="text-xl font-semibold mb-4">Recent Orders</h3>
+                  <h3 className="text-xl font-semibold mb-4">{t('admin.recentOrders')}</h3>
                   <div className="space-y-2 max-h-96 overflow-y-auto">
                     {orders.slice(0, 10).map((order) => (
                       <div key={order.id} className="flex justify-between items-center p-3 bg-gray-50 rounded">
                         <div>
                           <span className="font-medium">
-                            {(order as any).customer_name || (order as any).customer?.name || 'Unknown Customer'}
+                            {(order as any).customer_name || (order as any).customer?.name || t('admin.unknownCustomer')}
                           </span>
                           <span className="text-sm text-gray-500 ml-2">
                             📞 {(order as any).customer_phone || (order as any).customer?.phone || 'N/A'}
                           </span>
                           <span className="text-sm text-gray-500 ml-2">
-                            • {order.item_type === 'meal' ? '🍽️ Meal' : '🥗 Salad'}
+                            • {order.item_type === 'meal' ? t('admin.meal') : t('admin.salad')}
                           </span>
                         </div>
                         <span className="text-sm text-gray-500">
