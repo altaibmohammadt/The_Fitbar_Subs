@@ -11,6 +11,7 @@ import {
   isOrderTakingEnabled,
   getOrderTakingDisabledReason,
   formatExpiryDate,
+  buildSubscriptionNotifications,
 } from '../lib/subscriptions';
 
 const daysInMs = (days: number) => days * 24 * 60 * 60 * 1000;
@@ -103,4 +104,53 @@ test('getOrderTakingDisabledReason explains the block', () => {
   assert.equal(getOrderTakingDisabledReason(null, false), 'Order taking is disabled for this customer');
   assert.equal(getOrderTakingDisabledReason(dateDaysFromNow(10), null), null);
   assert.equal(getOrderTakingDisabledReason(dateDaysFromNow(-1), true), null);
+});
+
+const customerWith = (overrides: { id?: string; name?: string; meals?: number; salads?: number; endDate?: Date | null }) => ({
+  id: overrides.id || 'c1',
+  name: overrides.name || 'Ali',
+  subscription: {
+    remaining_meals: overrides.meals ?? 10,
+    remaining_salads: overrides.salads ?? 10,
+    end_date: overrides.endDate === undefined ? null : overrides.endDate,
+  },
+});
+
+test('buildSubscriptionNotifications ignores customers without a subscription', () => {
+  assert.deepEqual(buildSubscriptionNotifications([{ id: 'x', name: 'No sub' }]), []);
+});
+
+test('buildSubscriptionNotifications alerts when only 2 meals left', () => {
+  const items = buildSubscriptionNotifications([customerWith({ meals: 2, salads: 5 })]);
+  const low = items.filter((i) => i.id.includes('-balance'));
+  assert.equal(low.length, 1);
+  assert.equal(low[0].detail, '2 meals left');
+});
+
+test('buildSubscriptionNotifications alerts when only 2 salads left', () => {
+  const items = buildSubscriptionNotifications([customerWith({ meals: 5, salads: 2 })]);
+  const low = items.filter((i) => i.id.includes('-balance'));
+  assert.equal(low.length, 1);
+  assert.equal(low[0].detail, '2 salads left');
+});
+
+test('buildSubscriptionNotifications alerts when both meals and salads are low', () => {
+  const items = buildSubscriptionNotifications([customerWith({ meals: 1, salads: 2 })]);
+  const low = items.filter((i) => i.id.includes('-balance'));
+  assert.equal(low.length, 1);
+  assert.equal(low[0].detail, '1 meal and 2 salads left');
+});
+
+test('buildSubscriptionNotifications does not alert when balance is above the threshold', () => {
+  const items = buildSubscriptionNotifications([customerWith({ meals: 3, salads: 4 })]);
+  assert.ok(!items.some((i) => i.id.includes('-balance')));
+});
+
+test('buildSubscriptionNotifications alerts for expired and expiring subscriptions', () => {
+  const items = buildSubscriptionNotifications([
+    customerWith({ id: 'expired', name: 'Sara', endDate: dateDaysFromNow(-1) }),
+    customerWith({ id: 'soon', name: 'Hassan', endDate: dateDaysFromNow(SUBSCRIPTION_EXPIRY_WARNING_DAYS) }),
+  ]);
+  assert.ok(items.some((i) => i.id === 'expired-expired'));
+  assert.ok(items.some((i) => i.id === 'soon-expiring'));
 });

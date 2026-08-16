@@ -67,3 +67,70 @@ export const getOrderTakingDisabledReason = (
   if (isOrderTakingEnabled(endDate, takingOrders)) return null;
   return 'Subscription has expired';
 };
+
+// Notifications built from subscription state (low balance + expiry).
+export const LOW_BALANCE_THRESHOLD = 2;
+
+export interface SubscriptionNotificationItem {
+  id: string;
+  title: string;
+  detail?: string;
+  tone: 'red' | 'yellow' | 'gray';
+}
+
+interface NotificationCustomerInput {
+  id: string;
+  name: string;
+  subscription?: {
+    remaining_meals: number;
+    remaining_salads: number;
+    end_date?: string | Date | null;
+  } | null;
+}
+
+export const buildSubscriptionNotifications = (
+  customers: NotificationCustomerInput[]
+): SubscriptionNotificationItem[] => {
+  const items: SubscriptionNotificationItem[] = [];
+
+  customers.forEach((customer) => {
+    if (!customer.subscription) return;
+
+    const { remaining_meals, remaining_salads, end_date } = customer.subscription;
+    const expiryStatus = getSubscriptionExpiryStatus(end_date);
+
+    if (expiryStatus === 'expired') {
+      items.push({
+        id: `${customer.id}-expired`,
+        title: `${customer.name}'s subscription expired`,
+        detail: end_date ? `Expired ${formatExpiryDate(end_date)}` : undefined,
+        tone: 'red',
+      });
+    } else if (expiryStatus === 'expiring_soon') {
+      items.push({
+        id: `${customer.id}-expiring`,
+        title: `${customer.name}'s subscription ends soon`,
+        detail: end_date ? `Expires ${formatExpiryDate(end_date)}` : undefined,
+        tone: 'yellow',
+      });
+    }
+
+    const lowBalanceParts: string[] = [];
+    if (remaining_meals <= LOW_BALANCE_THRESHOLD) {
+      lowBalanceParts.push(`${remaining_meals} meal${remaining_meals === 1 ? '' : 's'}`);
+    }
+    if (remaining_salads <= LOW_BALANCE_THRESHOLD) {
+      lowBalanceParts.push(`${remaining_salads} salad${remaining_salads === 1 ? '' : 's'}`);
+    }
+    if (lowBalanceParts.length > 0) {
+      items.push({
+        id: `${customer.id}-balance`,
+        title: `${customer.name} — low balance`,
+        detail: `${lowBalanceParts.join(' and ')} left`,
+        tone: 'red',
+      });
+    }
+  });
+
+  return items;
+};

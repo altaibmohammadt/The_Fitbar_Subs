@@ -4,7 +4,9 @@ import {
   getAllCustomersWithSubscriptions, 
   getCustomerByPhone,
   getCustomerWithSubscriptionByPhone,
-  createCustomer, 
+  createCustomer,
+  createSubscription,
+  getPackageById,
   updateCustomer, 
   deleteCustomer 
 } from '@/lib/models';
@@ -39,7 +41,7 @@ export async function POST(request: NextRequest) {
     await requireAdmin(request);
     
     const body: CustomerForm = await request.json();
-    const { name, phone } = body;
+    const { name, phone, packageId } = body;
 
     if (!name || !phone) {
       return NextResponse.json<ApiResponse>(
@@ -65,12 +67,29 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Validate the selected package so the subscription can be created
+    let subscription = null;
+    if (packageId) {
+      const pkg = await getPackageById(packageId);
+      if (!pkg) {
+        return NextResponse.json<ApiResponse>(
+          { success: false, error: 'Package not found' },
+          { status: 400 }
+        );
+      }
+    }
+
     const customer = await createCustomer({ name, phone });
+
+    // Apply the selected package as the customer's subscription (sets end_date + counts)
+    if (packageId) {
+      subscription = await createSubscription({ customer_id: customer.id, package_id: packageId });
+    }
     
     return NextResponse.json<ApiResponse>({
       success: true,
-      data: customer,
-      message: 'Customer created successfully'
+      data: { customer, subscription },
+      message: subscription ? 'Customer and subscription created successfully' : 'Customer created successfully'
     }, { status: 201 });
 
   } catch (error) {

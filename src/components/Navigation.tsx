@@ -2,12 +2,18 @@ import React, { useState } from 'react';
 import { useAuth } from '@/lib/contexts/AuthContext';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/Button';
+import { NotificationsBell } from '@/components/NotificationsBell';
+import { CustomerWithSubscription } from '@/types';
 
 interface NavigationProps {
   title?: string;
+  notificationsCustomers?: CustomerWithSubscription[];
 }
 
-export const Navigation: React.FC<NavigationProps> = ({ title = 'The Fitbar Subscribers' }) => {
+export const Navigation: React.FC<NavigationProps> = ({
+  title = 'The Fitbar Subscribers',
+  notificationsCustomers,
+}) => {
   const { user, logout } = useAuth();
   const router = useRouter();
   const [showDropdown, setShowDropdown] = useState(false);
@@ -72,6 +78,10 @@ export const Navigation: React.FC<NavigationProps> = ({ title = 'The Fitbar Subs
             <div className="flex items-center space-x-4">
               {user && (
                 <>
+                  {notificationsCustomers && (
+                    <NotificationsBell customers={notificationsCustomers} />
+                  )}
+
                   <span className="text-sm text-gray-600">
                     Welcome, {user.name} ({user.role})
                   </span>

@@ -22,6 +22,7 @@ Map of The Fitbar Subscribers (root = merged full-stack Next.js 14 app; `fronten
 | Shared subscription expiry helpers | `src/lib/subscriptions.ts` |
 | Expiry notification banner | `src/components/SubscriptionAlerts.tsx` |
 | Expiry alerts hook | `src/hooks/useSubscriptionAlerts.ts` |
+| Notifications bell | `src/components/NotificationsBell.tsx` |
 | API: login | `src/app/api/auth/login/route.ts` |
 | API: customers | `src/app/api/customers/route.ts`, `src/app/api/customers/[phone]/route.ts` |
 | API: orders | `src/app/api/orders/route.ts` |
@@ -36,6 +37,8 @@ Map of The Fitbar Subscribers (root = merged full-stack Next.js 14 app; `fronten
 1. **Open session** — JWT expiry extended from `24h` to `30d` (configurable via `JWT_EXPIRES_IN`); existing localStorage persistence keeps the user logged in across visits.
 2. **Subscription expiry (60 days) + notifications** — `subscriptions.end_date` column (nullable, additive). New subscriptions get `end_date = now + SUBSCRIPTION_DURATION_DAYS` (default 60). Alerts shown for subscriptions expiring within 7 days and expired ones on the admin dashboard and staff page; expiry shown in customer table + order-taking card.
 3. **Order-taking control (admin)** — `subscriptions.taking_orders` column (nullable, additive). NULL = auto (follow expiry), TRUE = admin allows, FALSE = admin blocks. Expired subscriptions cannot take orders (blocked in `createOrder` and UI) but the package/balance stays visible (nothing is auto-deleted). Admin can toggle "Taking Orders" on/off per customer from the admin customers table.
+4. **Add customer applies the selected package** — `POST /api/customers` now accepts `packageId` and creates the subscription (counts + `end_date`) for the new customer instead of only inserting the customer row.
+5. **Notifications bell** — bell icon in the Navigation (admin, staff, user pages). Click toggles a dropdown: pressing the bell again (or clicking outside / the ×) dismisses it. Alerts show expired/expiring subscriptions and low balance (`≤ 2` meals and/or salads remaining). Logic: `buildSubscriptionNotifications` in `src/lib/subscriptions.ts` (tested).
 
 ## Migration (non-destructive, keeps existing data)
 
