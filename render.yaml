@@ -1,0 +1,30 @@
+services:
+  # 🔙 Backend API
+  - type: web
+    name: the fitbar api
+    env: node
+    region: virginia
+    plan: free
+    rootDir: backend
+    buildCommand: npm install; npm run build
+    startCommand: npm start
+    autoDeployTrigger: commit
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: NODE_ENV
+        value: production
+  # 🌐 Frontend Static Site
+   - type: web
+    name: fitbar-frontend
+    env: node
+    region: virginia
+    plan: free
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NEXT_PUBLIC_API_URL
+        value: https://the-fitbar-subs.onrender.com  # ← Update this to your actual backend URL

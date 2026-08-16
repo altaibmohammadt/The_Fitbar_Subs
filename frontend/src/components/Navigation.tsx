@@ -1,0 +1,135 @@
+import React, { useState } from 'react';
+import { useAuth } from '@/lib/contexts/AuthContext';
+import { useRouter } from 'next/navigation';
+import { Button } from '@/components/ui/Button';
+
+interface NavigationProps {
+  title?: string;
+}
+
+export const Navigation: React.FC<NavigationProps> = ({ title = 'The Fitbar Subscribers' }) => {
+  const { user, logout } = useAuth();
+  const router = useRouter();
+  const [showDropdown, setShowDropdown] = useState(false);
+
+  const handleLogout = () => {
+    logout();
+    router.push('/');
+  };
+
+  const adminNavItems = [
+    { label: 'Dashboard', path: '/admin', icon: '📊' },
+    { label: 'Take Orders', path: '/admin', icon: '🛒' },
+    { label: 'Customers', path: '/admin', icon: '👥' },
+    { label: 'Add Customer', path: '/admin/customers/new', icon: '➕' },
+    { label: 'Packages', path: '/admin/packages', icon: '📦' },
+    { label: 'Reports', path: '/admin/reports', icon: '📈' },
+  ];
+
+  const staffNavItems = [
+    { label: 'Customer Service', path: '/staff', icon: '🛒' },
+  ];
+
+  const navItems = user?.role === 'admin' ? adminNavItems : staffNavItems;
+
+  return (
+    <>
+      {/* Main Navigation */}
+      <nav className="bg-white shadow-sm border-b border-gray-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex justify-between items-center h-16">
+            <div className="flex items-center space-x-4">
+              <img 
+                src="/thefitbarlogo.png" 
+                alt="The Fitbar Logo" 
+                className="h-10 w-auto"
+                onError={(e) => {
+                  // Hide logo if it fails to load
+                  e.currentTarget.style.display = 'none';
+                }}
+              />
+              <h1 className="text-xl font-semibold text-gray-900">{title}</h1>
+              
+              {/* Role-specific navigation */}
+              {user?.role === 'admin' && (
+                <div className="hidden md:flex items-center space-x-2 ml-8">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => router.push('/admin')}
+                  >
+                    📊 Dashboard
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => router.push('/admin/packages')}
+                  >
+                    📦 Packages
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => router.push('/admin/reports')}
+                  >
+                    📈 Reports
+                  </Button>
+                </div>
+              )}
+            </div>
+            
+            <div className="flex items-center space-x-4">
+              {user && (
+                <>
+                  <span className="text-sm text-gray-600">
+                    Welcome, {user.name} ({user.role})
+                  </span>
+                  
+                  {/* Mobile menu button for admin */}
+                  {user.role === 'admin' && (
+                    <button
+                      onClick={() => setShowDropdown(!showDropdown)}
+                      className="md:hidden p-2 rounded-md text-gray-600 hover:text-gray-900 hover:bg-gray-100"
+                    >
+                      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+                      </svg>
+                    </button>
+                  )}
+                  
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={handleLogout}
+                  >
+                    Logout
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      </nav>
+
+      {/* Mobile dropdown for admin */}
+      {showDropdown && user?.role === 'admin' && (
+        <div className="md:hidden bg-white border-b border-gray-200">
+          <div className="px-4 py-2 space-y-1">
+            {adminNavItems.map((item) => (
+              <button
+                key={item.label}
+                onClick={() => {
+                  router.push(item.path);
+                  setShowDropdown(false);
+                }}
+                className="w-full text-left px-3 py-2 rounded-md text-sm font-medium text-gray-600 hover:bg-gray-100"
+              >
+                {item.icon} {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  );
+};
