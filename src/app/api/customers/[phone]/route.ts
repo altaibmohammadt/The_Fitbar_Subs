@@ -117,7 +117,6 @@ export async function PUT(request: NextRequest, { params }: { params: { phone: s
         remaining_salads: updatedSubscription.remaining_salads,
         package_id: updatedSubscription.package_id,
         active: updatedSubscription.active,
-        end_date: updatedSubscription.end_date || null,
         taking_orders: updatedSubscription.taking_orders === null ? null : updatedSubscription.taking_orders
       };
     }

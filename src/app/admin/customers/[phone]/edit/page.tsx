@@ -56,7 +56,6 @@ export default function EditCustomer() {
   const phone = params.phone as string;
   const { locale, t } = useLocale();
 
-  const renewDays = 60;
 
   useEffect(() => {
     // Check if user is admin
@@ -236,7 +235,7 @@ export default function EditCustomer() {
   const handleRenewSubscription = async () => {
     if (!currentCustomer) return;
 
-    if (!confirm(t('customer.form.renewConfirm').replace('{name}', currentCustomer.name).replace('{days}', String(renewDays)))) {
+    if (!confirm(t('customer.form.renewConfirm').replace('{name}', currentCustomer.name))) {
       return;
     }
 

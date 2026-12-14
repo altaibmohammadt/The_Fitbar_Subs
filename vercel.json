@@ -1,12 +1,6 @@
 {
   "version": 2,
   "name": "thefitbarsubs",
-  "crons": [
-    {
-      "path": "/api/cron/subscription-check",
-      "schedule": "0 6 * * *"
-    }
-  ],
   "builds": [
     {
       "src": "package.json",
@@ -21,15 +15,12 @@
   ],
   "env": {
     "DATABASE_URL": "@database_url",
-    "JWT_SECRET": "@jwt_secret",
-    "CRON_SECRET": "@cron_secret"
+    "JWT_SECRET": "@jwt_secret"
   },
   "build": {
     "env": {
       "DATABASE_URL": "@database_url",
-      "JWT_SECRET": "@jwt_secret",
-      "CRON_SECRET": "@cron_secret"
+      "JWT_SECRET": "@jwt_secret"
     }
   }
 }
-

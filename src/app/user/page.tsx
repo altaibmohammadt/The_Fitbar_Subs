@@ -147,17 +147,6 @@ export default function UserPage() {
                                                             <div className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
                                                                 {customer.subscription.package.name}
                                                             </div>
-                                                            <div className={`text-xs ${(() => {
-                                                                if (!customer.subscription?.end_date) return 'text-gray-400';
-                                                                const days = Math.ceil((new Date(customer.subscription.end_date).getTime() - Date.now()) / (24 * 60 * 60 * 1000));
-                                                                if (days < 0) return 'text-red-600';
-                                                                if (days <= 7) return 'text-yellow-600';
-                                                                return 'text-green-600';
-                                                            })()}`}>
-                                                                {customer.subscription.end_date
-                                                                    ? `${t('common.expires')} ${new Date(customer.subscription.end_date).toLocaleDateString()}`
-                                                                    : t('common.noExpirySet')}
-                                                            </div>
                                                         </div>
                                                     ) : (
                                                         <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">

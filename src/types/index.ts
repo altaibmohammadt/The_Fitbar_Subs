@@ -31,7 +31,6 @@ export interface Subscription {
   remaining_meals: number;
   remaining_salads: number;
   active: boolean;
-  end_date?: Date | string | null;
   taking_orders?: boolean | null;
   created_at: Date;
   meals_count?: number;
@@ -59,7 +58,6 @@ export interface CustomerWithSubscription extends Customer {
     id: string;
     remaining_meals: number;
     remaining_salads: number;
-    end_date?: Date | string | null;
     taking_orders?: boolean | null;
     package: Package;
   };

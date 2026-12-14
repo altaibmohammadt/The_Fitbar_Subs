@@ -7,7 +7,6 @@ import { useApi } from '@/hooks/useApi';
 import { Navigation } from '@/components/Navigation';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { SubscriptionAlerts } from '@/components/SubscriptionAlerts';
 import { isOrderTakingEnabled, getOrderTakingDisabledReason, getLowBalanceThreshold } from '@/lib/subscriptions';
 import { useLocale } from '@/hooks/useLocale';
 import { usePolling } from '@/hooks/usePolling';
@@ -30,7 +29,6 @@ export default function StaffPage() {
 
   const translateBlockReason = (reason: string | null) => {
     if (!reason) return null;
-    if (reason === 'Subscription has expired') return t('order.blockedExpired');
     if (reason === 'Order taking is disabled for this customer') return t('order.blockedDisabled');
     return reason;
   };
@@ -60,13 +58,13 @@ export default function StaffPage() {
 
   const canOrderItem = (type: 'meal' | 'salad') => {
     if (!customer?.subscription) return false;
-    if (!isOrderTakingEnabled(customer.subscription.end_date, customer.subscription.taking_orders)) return false;
+    if (!isOrderTakingEnabled(customer.subscription.taking_orders)) return false;
     return type === 'meal' ? customer.subscription.remaining_meals > 0 : customer.subscription.remaining_salads > 0;
   };
 
   const getOrderTakingBlockReason = () => {
     if (!customer?.subscription) return null;
-    return translateBlockReason(getOrderTakingDisabledReason(customer.subscription.end_date, customer.subscription.taking_orders));
+    return translateBlockReason(getOrderTakingDisabledReason(customer.subscription.taking_orders));
   };
 
   const loadCustomers = async (showSpinner = true) => {
@@ -90,7 +88,7 @@ export default function StaffPage() {
       return;
     }
 
-    // Load all customers in the background for expiry notifications
+    // Load all customers in the background for balance notifications
     loadCustomers();
   }, [user, router]);
 
@@ -270,9 +268,6 @@ export default function StaffPage() {
             </div>
           </div>
 
-          {/* Subscription expiry notifications */}
-          <SubscriptionAlerts customers={customers} />
-
           {/* Customer Found - Order Section */}
           {customer && (
             <div className="bg-white rounded-lg shadow-sm p-6 mb-6">
@@ -320,20 +315,6 @@ export default function StaffPage() {
                   </div>
                   <div className="mt-3 text-sm text-gray-600">
                     {t('common.package')}: <span className="font-medium">{customer.subscription.package.name}</span>
-                  </div>
-                  <div className="mt-1 text-sm">
-                    {customer.subscription.end_date ? (() => {
-                      const days = Math.ceil((new Date(customer.subscription.end_date).getTime() - Date.now()) / (24 * 60 * 60 * 1000));
-                      if (days < 0) {
-                        return <span className="text-red-600 font-medium">⛔ {t('common.expiredOn')} {new Date(customer.subscription.end_date).toLocaleDateString()}</span>;
-                      }
-                      if (days <= 7) {
-                        return <span className="text-yellow-600 font-medium">⚠️ {t('common.expiresIn')} {days} {days === 1 ? t('common.day') : t('common.days')} ({new Date(customer.subscription.end_date).toLocaleDateString()})</span>;
-                      }
-                      return <span className="text-gray-600">{t('common.expires')} {new Date(customer.subscription.end_date).toLocaleDateString()}</span>;
-                    })() : (
-                      <span className="text-gray-400">{t('common.noExpiryDate')}</span>
-                    )}
                   </div>
                 </div>
               ) : (

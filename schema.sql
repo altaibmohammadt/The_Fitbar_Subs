@@ -39,14 +39,12 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   remaining_meals INTEGER NOT NULL DEFAULT 0,
   remaining_salads INTEGER NOT NULL DEFAULT 0,
   active BOOLEAN DEFAULT TRUE,
-  end_date TIMESTAMP WITH TIME ZONE, -- Optional subscription expiry date (NULL = no expiry)
-  taking_orders BOOLEAN DEFAULT NULL, -- NULL = auto (follow expiry), TRUE = admin allows, FALSE = admin blocks
+  taking_orders BOOLEAN DEFAULT NULL, -- NULL / TRUE = orders allowed, FALSE = admin blocks
   created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- Non-destructive migration for existing databases (adds columns, keeps all data):
--- ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS end_date TIMESTAMP WITH TIME ZONE;
--- ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS taking_orders BOOLEAN DEFAULT NULL;
+-- Migration for existing databases to remove expiry date column:
+-- ALTER TABLE subscriptions DROP COLUMN IF EXISTS end_date;
 
 -- Orders (Logs of meals/salads taken)
 CREATE TABLE IF NOT EXISTS orders (

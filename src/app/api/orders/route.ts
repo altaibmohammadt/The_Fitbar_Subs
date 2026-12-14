@@ -94,13 +94,6 @@ export async function POST(request: NextRequest) {
       );
     }
     
-    if (error.message === 'Subscription has expired') {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: 'Subscription has expired. Please contact the administrator.' },
-        { status: 400 }
-      );
-    }
-    
     if (error.message === 'Order taking is disabled for this customer') {
       return NextResponse.json<ApiResponse>(
         { success: false, error: 'Order taking is disabled for this customer' },

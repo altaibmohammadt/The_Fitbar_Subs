@@ -43,13 +43,8 @@ export const en = {
   'common.salads': 'Salads',
   'common.package': 'Package',
   'common.noSubscription': 'No subscription',
-  'common.noExpirySet': 'No expiry set',
-  'common.expires': 'Expires',
-  'common.expiredOn': 'Expired on',
-  'common.expiresIn': 'expires in',
   'common.day': 'day',
   'common.days': 'days',
-  'common.noExpiryDate': 'No expiry date set',
 
   'admin.title': 'Admin Dashboard',
   'admin.subtitle': 'Manage customers, take orders, and view reports',
@@ -173,11 +168,6 @@ export const en = {
   'user.loadFailed': 'Failed to load customers. Please try again.',
   'user.loadError': 'Error connecting to server. Please check your connection.',
 
-  'alerts.expiringSoon': 'Subscription Expiring Soon ({count})',
-  'alerts.expiringSoonText': 'The following subscriptions are ending within the next {days} days.',
-  'alerts.expired': 'Subscription Expired ({count})',
-  'alerts.expiredText': 'The following subscriptions have ended.',
-  'alerts.expires': 'expires',
 
   'bell.notifications': 'Notifications',
   'bell.noNotifications': 'No notifications',
@@ -226,8 +216,6 @@ export const en = {
   'reports.noOrders': 'No orders found.',
   'reports.summary.totalCustomers': 'Total Customers',
   'reports.summary.activeSubs': 'Active Subscriptions',
-  'reports.summary.expired': 'Expired',
-  'reports.summary.expiringSoon': 'Expiring Soon',
   'reports.summary.lowBalance': 'Low Balance',
   'reports.summary.totalOrders': 'Total Orders',
 
@@ -302,11 +290,10 @@ export const en = {
   'customer.form.renewed': 'Subscription renewed successfully!',
   'customer.form.renewFailed': 'Failed to renew subscription',
   'customer.form.renewError': 'Error renewing subscription',
-  'customer.form.renewConfirm': "Renew {name}'s subscription? This adds {days} days from today (or the current end date) and resets the balance.",
+  'customer.form.renewConfirm': "Renew {name}'s subscription? This resets the balance.",
 
   'common.servedAt': 'No active subscription',
 
-  'order.blockedExpired': 'Subscription has expired',
   'order.blockedDisabled': 'Order taking is disabled for this customer',
 };
 
@@ -351,13 +338,8 @@ export const ar: Record<TranslationKey, string> = {
   'common.salads': 'سلطات',
   'common.package': 'الباقة',
   'common.noSubscription': 'لا يوجد اشتراك',
-  'common.noExpirySet': 'لا يوجد تاريخ انتهاء',
-  'common.expires': 'ينتهي في',
-  'common.expiredOn': 'انتهى في',
-  'common.expiresIn': 'ينتهي خلال',
   'common.day': 'يوم',
   'common.days': 'أيام',
-  'common.noExpiryDate': 'لا يوجد تاريخ انتهاء',
 
   'admin.title': 'لوحة التحكم',
   'admin.subtitle': 'إدارة العملاء، تسجيل الطلبات، وعرض التقارير',
@@ -481,11 +463,6 @@ export const ar: Record<TranslationKey, string> = {
   'user.loadFailed': 'فشل تحميل العملاء. حاول مرة أخرى.',
   'user.loadError': 'خطأ في الاتصال بالخادم. تحقق من اتصالك.',
 
-  'alerts.expiringSoon': 'اشتراكات على وشك الانتهاء ({count})',
-  'alerts.expiringSoonText': 'الاشتراكات التالية ستنتهي خلال {days} أيام.',
-  'alerts.expired': 'اشتراكات منتهية ({count})',
-  'alerts.expiredText': 'الاشتراكات التالية انتهت.',
-  'alerts.expires': 'ينتهي في',
 
   'bell.notifications': 'الإشعارات',
   'bell.noNotifications': 'لا توجد إشعارات',
@@ -534,8 +511,6 @@ export const ar: Record<TranslationKey, string> = {
   'reports.noOrders': 'لا توجد طلبات.',
   'reports.summary.totalCustomers': 'إجمالي العملاء',
   'reports.summary.activeSubs': 'اشتراكات نشطة',
-  'reports.summary.expired': 'منتهية',
-  'reports.summary.expiringSoon': 'قريبة الانتهاء',
   'reports.summary.lowBalance': 'رصيد منخفض',
   'reports.summary.totalOrders': 'إجمالي الطلبات',
 
@@ -610,11 +585,10 @@ export const ar: Record<TranslationKey, string> = {
   'customer.form.renewed': 'تم تجديد الاشتراك بنجاح!',
   'customer.form.renewFailed': 'فشل تجديد الاشتراك',
   'customer.form.renewError': 'خطأ في تجديد الاشتراك',
-  'customer.form.renewConfirm': 'تجديد اشتراك {name}؟ سيتم إضافة {days} يوماً من اليوم (أو من تاريخ الانتهاء الحالي) وإعادة تعبئة الرصيد.',
+  'customer.form.renewConfirm': 'تجديد اشتراك {name}؟ سيتم إعادة تعبئة الرصيد.',
 
   'common.servedAt': 'لا يوجد اشتراك نشط',
 
-  'order.blockedExpired': 'انتهى الاشتراك',
   'order.blockedDisabled': 'استقبال الطلبات متوقف لهذا العميل',
 };
 

@@ -1,9 +1,7 @@
-import { query } from './database';
+import pool, { query } from './database';
 import { User, Customer, Package, Subscription, Order, AuthUser, CustomerWithSubscription } from '@/types';
 import { hashPassword, comparePassword } from './auth';
 import {
-  getSubscriptionEndDate,
-  getRenewalEndDate,
   getOrderTakingDisabledReason,
   isOrderTakingEnabled,
 } from './subscriptions';
@@ -83,7 +81,6 @@ export const getCustomerWithSubscriptionByPhone = async (phone: string): Promise
       s.id as subscription_id,
       s.remaining_meals,
       s.remaining_salads,
-      s.end_date,
       s.taking_orders,
       p.id as package_id,
       p.name as package_name,
@@ -108,7 +105,6 @@ export const getCustomerWithSubscriptionByPhone = async (phone: string): Promise
       id: row.subscription_id,
       remaining_meals: row.remaining_meals,
       remaining_salads: row.remaining_salads,
-      end_date: row.end_date || null,
       taking_orders: row.taking_orders === null ? null : row.taking_orders,
       package: {
         id: row.package_id || '',
@@ -150,7 +146,6 @@ export const getAllCustomersWithSubscriptions = async (search?: string): Promise
       s.id as subscription_id,
       s.remaining_meals,
       s.remaining_salads,
-      s.end_date,
       s.taking_orders,
       p.id as package_id,
       p.name as package_name,
@@ -181,7 +176,6 @@ export const getAllCustomersWithSubscriptions = async (search?: string): Promise
       id: row.subscription_id,
       remaining_meals: row.remaining_meals,
       remaining_salads: row.remaining_salads,
-      end_date: row.end_date || null,
       taking_orders: row.taking_orders === null ? null : row.taking_orders,
       package: {
         id: row.package_id || '',
@@ -259,10 +253,10 @@ export const updateCustomerWithPackage = async (
     const newRemainingSalads = (existingSubscription?.remaining_salads || 0) + newPackage.salads_count;
     
     subscription = await query(
-      `INSERT INTO subscriptions (customer_id, package_id, remaining_meals, remaining_salads, active, end_date) 
-       VALUES ($1, $2, $3, $4, true, $5) 
+      `INSERT INTO subscriptions (customer_id, package_id, remaining_meals, remaining_salads, active) 
+       VALUES ($1, $2, $3, $4, true) 
        RETURNING *`,
-      [customerId, packageId, newRemainingMeals, newRemainingSalads, getSubscriptionEndDate()]
+      [customerId, packageId, newRemainingMeals, newRemainingSalads]
     ).then(result => result.rows[0]);
   }
   
@@ -357,10 +351,10 @@ export const createSubscription = async (subscriptionData: {
   }
 
   const result = await query(
-    `INSERT INTO subscriptions (customer_id, package_id, remaining_meals, remaining_salads, end_date) 
-     VALUES ($1, $2, $3, $4, $5) 
+    `INSERT INTO subscriptions (customer_id, package_id, remaining_meals, remaining_salads) 
+     VALUES ($1, $2, $3, $4) 
      RETURNING *`,
-    [subscriptionData.customer_id, subscriptionData.package_id, packageData.meals_count, packageData.salads_count, getSubscriptionEndDate()]
+    [subscriptionData.customer_id, subscriptionData.package_id, packageData.meals_count, packageData.salads_count]
   );
   return result.rows[0];
 };
@@ -431,41 +425,22 @@ export const updateSubscriptionTakingOrders = async (
 };
 
 // Renew a customer's current subscription:
-// extends end_date (from today if expired, else from current end date),
-// refills the balance from the package, and re-enables order-taking (auto mode).
+// refills the balance from the package and re-enables order-taking.
 export const renewSubscription = async (customerId: string): Promise<Subscription | null> => {
   const subscription = await getSubscriptionByCustomer(customerId);
   if (!subscription) return null;
 
-  const newEndDate = getRenewalEndDate(subscription.end_date);
-
   const result = await query(
     `UPDATE subscriptions
-     SET end_date = $1,
-         remaining_meals = $2,
-         remaining_salads = $3,
+     SET remaining_meals = $1,
+         remaining_salads = $2,
          taking_orders = NULL,
          active = true
-     WHERE id = $4
+     WHERE id = $3
      RETURNING *`,
-    [newEndDate, subscription.meals_count, subscription.salads_count, subscription.id]
+    [subscription.meals_count, subscription.salads_count, subscription.id]
   );
   return result.rows[0] || null;
-};
-
-// Non-destructive maintenance: explicitly mark expired subscriptions as blocked
-// (taking_orders = false) when still in auto mode. Keeps active=true and the
-// balance/package intact so nothing is hidden or deleted.
-export const autoBlockExpiredSubscriptions = async (): Promise<number> => {
-  const result = await query(
-    `UPDATE subscriptions
-     SET taking_orders = false
-     WHERE active = true
-       AND taking_orders IS NULL
-       AND end_date IS NOT NULL
-       AND end_date < NOW()`
-  );
-  return result.rowCount || 0;
 };
 
 // Order operations
@@ -474,48 +449,73 @@ export const createOrder = async (orderData: {
   user_id: string;
   item_type: 'meal' | 'salad';
 }): Promise<Order> => {
-  // Check subscription balance before creating order
-  const subscription = await getSubscriptionByCustomer(orderData.customer_id);
-  
-  if (!subscription) {
-    throw new Error('Customer does not have an active subscription');
-  }
-  
-  // Block orders when order-taking is disabled or the subscription has expired
-  if (!isOrderTakingEnabled(subscription.end_date, subscription.taking_orders)) {
-    throw new Error(
-      getOrderTakingDisabledReason(subscription.end_date, subscription.taking_orders) ||
-      'Order taking is disabled for this customer'
+  const client = await pool.connect();
+
+  try {
+    await client.query('BEGIN');
+
+    // Lock the customer's active subscription row to prevent race conditions
+    const subResult = await client.query(
+      `SELECT id, remaining_meals, remaining_salads, taking_orders
+       FROM subscriptions
+       WHERE customer_id = $1 AND active = true
+       FOR UPDATE`,
+      [orderData.customer_id]
     );
+    const subscription = subResult.rows[0];
+
+    if (!subscription) {
+      throw new Error('Customer does not have an active subscription');
+    }
+
+    // Block orders when order-taking is disabled
+    if (!isOrderTakingEnabled(subscription.taking_orders)) {
+      throw new Error(
+        getOrderTakingDisabledReason(subscription.taking_orders) ||
+        'Order taking is disabled for this customer'
+      );
+    }
+
+    // Atomically decrement balance only if remaining count > 0
+    if (orderData.item_type === 'meal') {
+      const decResult = await client.query(
+        `UPDATE subscriptions
+         SET remaining_meals = remaining_meals - 1
+         WHERE id = $1 AND remaining_meals > 0
+         RETURNING id`,
+        [subscription.id]
+      );
+      if ((decResult.rowCount || 0) === 0) {
+        throw new Error('No meals remaining for this customer');
+      }
+    } else if (orderData.item_type === 'salad') {
+      const decResult = await client.query(
+        `UPDATE subscriptions
+         SET remaining_salads = remaining_salads - 1
+         WHERE id = $1 AND remaining_salads > 0
+         RETURNING id`,
+        [subscription.id]
+      );
+      if ((decResult.rowCount || 0) === 0) {
+        throw new Error('No salads remaining for this customer');
+      }
+    }
+
+    const orderResult = await client.query(
+      `INSERT INTO orders (customer_id, user_id, item_type)
+       VALUES ($1, $2, $3)
+       RETURNING *`,
+      [orderData.customer_id, orderData.user_id, orderData.item_type]
+    );
+
+    await client.query('COMMIT');
+    return orderResult.rows[0];
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
   }
-  
-  // Validate balance
-  if (orderData.item_type === 'meal' && subscription.remaining_meals <= 0) {
-    throw new Error('No meals remaining for this customer');
-  }
-  
-  if (orderData.item_type === 'salad' && subscription.remaining_salads <= 0) {
-    throw new Error('No salads remaining for this customer');
-  }
-  
-  const result = await query(
-    `INSERT INTO orders (customer_id, user_id, item_type) 
-     VALUES ($1, $2, $3) 
-     RETURNING *`,
-    [orderData.customer_id, orderData.user_id, orderData.item_type]
-  );
-  
-  // Update subscription remaining counts
-  const updates: any = {};
-  if (orderData.item_type === 'meal') {
-    updates.remaining_meals = subscription.remaining_meals - 1;
-  } else if (orderData.item_type === 'salad') {
-    updates.remaining_salads = subscription.remaining_salads - 1;
-  }
-  
-  await updateSubscription(subscription.id, updates);
-  
-  return result.rows[0];
 };
 
 export const getAllOrders = async (filters?: {

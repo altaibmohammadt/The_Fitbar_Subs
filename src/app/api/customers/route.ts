@@ -7,7 +7,6 @@ import {
   createCustomer,
   createSubscription,
   getPackageById,
-  autoBlockExpiredSubscriptions,
   updateCustomer, 
   deleteCustomer 
 } from '@/lib/models';
@@ -21,9 +20,6 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const search = searchParams.get('search') || undefined;
 
-    // Self-healing: explicitly block expired subscriptions (idempotent, non-destructive).
-    await autoBlockExpiredSubscriptions();
-    
     const customers = await getAllCustomersWithSubscriptions(search);
     
     return NextResponse.json<ApiResponse>({
@@ -85,7 +81,7 @@ export async function POST(request: NextRequest) {
 
     const customer = await createCustomer({ name, phone });
 
-    // Apply the selected package as the customer's subscription (sets end_date + counts)
+    // Apply the selected package as the customer's subscription
     if (packageId) {
       subscription = await createSubscription({ customer_id: customer.id, package_id: packageId });
     }

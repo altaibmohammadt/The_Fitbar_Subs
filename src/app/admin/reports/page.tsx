@@ -70,25 +70,13 @@ export default function AdminReports() {
   usePolling(() => loadData(false), 60000);
 
   const getSummary = () => {
-    const now = Date.now();
-    const weekMs = 7 * 24 * 60 * 60 * 1000;
-
     let activeSubs = 0;
-    let expired = 0;
-    let expiringSoon = 0;
     let lowBalance = 0;
 
     customers.forEach((customer) => {
       const sub = customer.subscription;
       if (!sub) return;
       activeSubs += 1;
-
-      const endDate = sub.end_date ? new Date(sub.end_date).getTime() : null;
-      if (endDate === null || endDate < now) {
-        expired += 1;
-      } else if (endDate - now <= weekMs) {
-        expiringSoon += 1;
-      }
 
       if (sub.remaining_meals <= lowThreshold || sub.remaining_salads <= lowThreshold) {
         lowBalance += 1;
@@ -98,8 +86,6 @@ export default function AdminReports() {
     return {
       totalCustomers: customers.length,
       activeSubs,
-      expired,
-      expiringSoon,
       lowBalance,
       totalOrders: orders.length
     };
@@ -178,13 +164,11 @@ export default function AdminReports() {
             const cards = [
               { label: t('reports.summary.totalCustomers'), value: summary.totalCustomers, color: 'bg-blue-100 text-blue-800' },
               { label: t('reports.summary.activeSubs'), value: summary.activeSubs, color: 'bg-green-100 text-green-800' },
-              { label: t('reports.summary.expired'), value: summary.expired, color: 'bg-red-100 text-red-800' },
-              { label: t('reports.summary.expiringSoon'), value: summary.expiringSoon, color: 'bg-yellow-100 text-yellow-800' },
               { label: t('reports.summary.lowBalance'), value: summary.lowBalance, color: 'bg-orange-100 text-orange-800' },
               { label: t('reports.summary.totalOrders'), value: summary.totalOrders, color: 'bg-purple-100 text-purple-800' }
             ];
             return (
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-6">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
                 {cards.map((card) => (
                   <div key={card.label} className="bg-white rounded-lg shadow-sm p-4">
                     <div className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${card.color}`}>

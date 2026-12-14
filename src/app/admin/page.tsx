@@ -7,7 +7,6 @@ import { useApi } from '@/hooks/useApi';
 import { Navigation } from '@/components/Navigation';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { SubscriptionAlerts } from '@/components/SubscriptionAlerts';
 import { isOrderTakingEnabled, getOrderTakingDisabledReason, getLowBalanceThreshold } from '@/lib/subscriptions';
 import { useLocale } from '@/hooks/useLocale';
 import { usePolling } from '@/hooks/usePolling';
@@ -35,7 +34,6 @@ export default function AdminDashboard() {
 
   const translateBlockReason = (reason: string | null) => {
     if (!reason) return null;
-    if (reason === 'Subscription has expired') return t('order.blockedExpired');
     if (reason === 'Order taking is disabled for this customer') return t('order.blockedDisabled');
     return reason;
   };
@@ -65,13 +63,13 @@ export default function AdminDashboard() {
 
   const canOrderItem = (type: 'meal' | 'salad') => {
     if (!customer?.subscription) return false;
-    if (!isOrderTakingEnabled(customer.subscription.end_date, customer.subscription.taking_orders)) return false;
+    if (!isOrderTakingEnabled(customer.subscription.taking_orders)) return false;
     return type === 'meal' ? customer.subscription.remaining_meals > 0 : customer.subscription.remaining_salads > 0;
   };
 
   const getOrderTakingBlockReason = () => {
     if (!customer?.subscription) return null;
-    return translateBlockReason(getOrderTakingDisabledReason(customer.subscription.end_date, customer.subscription.taking_orders));
+    return translateBlockReason(getOrderTakingDisabledReason(customer.subscription.taking_orders));
   };
 
   useEffect(() => {
@@ -210,7 +208,7 @@ export default function AdminDashboard() {
   const handleToggleTakingOrders = async (c: CustomerWithSubscription) => {
     if (!c.subscription) return;
 
-    const currentlyEnabled = isOrderTakingEnabled(c.subscription.end_date, c.subscription.taking_orders);
+    const currentlyEnabled = isOrderTakingEnabled(c.subscription.taking_orders);
     const action = currentlyEnabled ? t('admin.toggleDisable') : t('admin.toggleEnable');
     if (!confirm(t('admin.toggleConfirm').replace('{action}', action).replace('{name}', c.name))) return;
 
@@ -229,7 +227,7 @@ export default function AdminDashboard() {
   const handleRenewSubscription = async (c: CustomerWithSubscription) => {
     if (!c.subscription) return;
 
-    if (!confirm(t('customer.form.renewConfirm').replace('{name}', c.name).replace('{days}', '60'))) return;
+    if (!confirm(t('customer.form.renewConfirm').replace('{name}', c.name))) return;
 
     try {
       const response = await post(`/api/customers/${c.phone}/renew`);
@@ -283,9 +281,6 @@ export default function AdminDashboard() {
             <h1 className="text-3xl font-bold text-gray-900 mb-2">{t('admin.title')}</h1>
             <p className="text-gray-600">{t('admin.subtitle')}</p>
           </div>
-
-          {/* Subscription expiry notifications */}
-          <SubscriptionAlerts customers={customers} />
 
           {/* Tab Navigation */}
           <div className="mb-6 flex space-x-2 border-b border-gray-200">
@@ -475,27 +470,16 @@ export default function AdminDashboard() {
                                       🥗 {customer.subscription.remaining_salads}
                                     </span>
                                   </div>
-                                  <div className={`text-xs ${(() => {
-                                    if (!customer.subscription?.end_date) return 'text-gray-400';
-                                    const days = Math.ceil((new Date(customer.subscription.end_date).getTime() - Date.now()) / (24 * 60 * 60 * 1000));
-                                    if (days < 0) return 'text-red-600';
-                                    if (days <= 7) return 'text-yellow-600';
-                                    return 'text-green-600';
-                                  })()}`}>
-                                    {customer.subscription.end_date
-                                      ? `${t('common.expires')} ${new Date(customer.subscription.end_date).toLocaleDateString()}`
-                                      : t('common.noExpirySet')}
-                                  </div>
                                   {user.role === 'admin' && (
                                     <div className="flex flex-wrap items-center gap-1 mt-1">
                                       <button
                                         onClick={() => handleToggleTakingOrders(customer)}
-                                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${isOrderTakingEnabled(customer.subscription.end_date, customer.subscription.taking_orders)
+                                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${isOrderTakingEnabled(customer.subscription.taking_orders)
                                           ? 'bg-green-100 text-green-800'
                                           : 'bg-red-100 text-red-800'
                                           }`}
                                       >
-                                        {isOrderTakingEnabled(customer.subscription.end_date, customer.subscription.taking_orders)
+                                        {isOrderTakingEnabled(customer.subscription.taking_orders)
                                           ? t('admin.takingOrdersOn')
                                           : t('admin.takingOrdersOff')}
                                       </button>
@@ -617,20 +601,6 @@ export default function AdminDashboard() {
                       </div>
                       <div className="mt-3 text-sm text-gray-600">
                         {t('common.package')}: <span className="font-medium">{customer.subscription.package.name}</span>
-                      </div>
-                      <div className="mt-1 text-sm">
-                        {customer.subscription.end_date ? (() => {
-                          const days = Math.ceil((new Date(customer.subscription.end_date).getTime() - Date.now()) / (24 * 60 * 60 * 1000));
-                          if (days < 0) {
-                            return <span className="text-red-600 font-medium">⛔ {t('common.expiredOn')} {new Date(customer.subscription.end_date).toLocaleDateString()}</span>;
-                          }
-                          if (days <= 7) {
-                            return <span className="text-yellow-600 font-medium">⚠️ {t('common.expiresIn')} {days} {days === 1 ? t('common.day') : t('common.days')} ({new Date(customer.subscription.end_date).toLocaleDateString()})</span>;
-                          }
-                          return <span className="text-gray-600">{t('common.expires')} {new Date(customer.subscription.end_date).toLocaleDateString()}</span>;
-                        })() : (
-                          <span className="text-gray-400">{t('common.noExpiryDate')}</span>
-                        )}
                       </div>
                     </div>
                   ) : (

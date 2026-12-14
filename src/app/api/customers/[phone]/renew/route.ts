@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { renewSubscription } from '@/lib/models';
+import { getCustomerByPhone, renewSubscription } from '@/lib/models';
 import { requireAdmin } from '@/lib/middleware';
 import { ApiResponse } from '@/types';
 
@@ -8,7 +8,16 @@ export async function POST(request: NextRequest, { params }: { params: { phone: 
     await requireAdmin(request);
 
     const { phone } = params;
-    const subscription = await renewSubscription(phone);
+    const customer = await getCustomerByPhone(phone);
+
+    if (!customer) {
+      return NextResponse.json<ApiResponse>(
+        { success: false, error: 'Customer not found' },
+        { status: 404 }
+      );
+    }
+
+    const subscription = await renewSubscription(customer.id);
 
     if (!subscription) {
       return NextResponse.json<ApiResponse>(
