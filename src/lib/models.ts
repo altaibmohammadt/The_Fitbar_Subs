@@ -11,7 +11,7 @@ export const createUser = async (userData: {
   name: string;
   username: string;
   password: string;
-  role: 'admin' | 'staff';
+  role: 'admin' | 'staff' | 'user';
 }): Promise<User> => {
   const hashedPassword = await hashPassword(userData.password);
   const result = await query(
@@ -45,6 +45,60 @@ export const getAllUsers = async (): Promise<User[]> => {
 export const getUserById = async (id: string): Promise<User | null> => {
   const result = await query('SELECT * FROM users WHERE id = $1', [id]);
   return result.rows[0] || null;
+};
+
+export const updateUser = async (
+  id: string,
+  updates: {
+    name?: string;
+    username?: string;
+    password?: string;
+    role?: 'admin' | 'staff' | 'user';
+  }
+): Promise<User> => {
+  const fields: string[] = [];
+  const values: any[] = [];
+  let paramCount = 1;
+
+  if (updates.name !== undefined) {
+    fields.push(`name = $${paramCount}`);
+    values.push(updates.name);
+    paramCount++;
+  }
+  if (updates.username !== undefined) {
+    fields.push(`username = $${paramCount}`);
+    values.push(updates.username);
+    paramCount++;
+  }
+  if (updates.password !== undefined) {
+    const hashedPassword = await hashPassword(updates.password);
+    fields.push(`password = $${paramCount}`);
+    values.push(hashedPassword);
+    paramCount++;
+  }
+  if (updates.role !== undefined) {
+    fields.push(`role = $${paramCount}`);
+    values.push(updates.role);
+    paramCount++;
+  }
+
+  if (fields.length === 0) {
+    throw new Error('No fields to update');
+  }
+
+  values.push(id);
+  const result = await query(
+    `UPDATE users SET ${fields.join(', ')} 
+     WHERE id = $${paramCount} 
+     RETURNING *`,
+    values
+  );
+  return result.rows[0];
+};
+
+export const countAdmins = async (): Promise<number> => {
+  const result = await query("SELECT COUNT(*)::int AS count FROM users WHERE role = 'admin'", []);
+  return result.rows[0]?.count ?? 0;
 };
 
 export const deleteUser = async (id: string): Promise<boolean> => {

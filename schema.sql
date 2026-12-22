@@ -10,9 +10,13 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   username TEXT UNIQUE NOT NULL,
   password TEXT NOT NULL, -- In a real app, this should be a hash!
-  role TEXT NOT NULL CHECK (role IN ('admin', 'staff')),
+  role TEXT NOT NULL CHECK (role IN ('admin', 'staff', 'user')),
   created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Migration for existing databases to allow the read-only 'user' role:
+-- ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+-- ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('admin', 'staff', 'user'));
 
 -- Customers
 CREATE TABLE IF NOT EXISTS customers (

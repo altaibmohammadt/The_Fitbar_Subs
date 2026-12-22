@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getUsers, createUser, getUserByUsername } from '@/lib/models';
-import { requireAuth, requireAdmin } from '@/lib/middleware';
-import { AuthUser, ApiResponse } from '@/types';
+import { requireAdmin, handleAuthError } from '@/lib/middleware';
+import { ApiResponse } from '@/types';
 
 export async function GET(request: NextRequest) {
   try {
-    const user = await requireAdmin(request);
+    await requireAdmin(request);
     
     const users = await getUsers();
     
@@ -21,6 +21,8 @@ export async function GET(request: NextRequest) {
     });
 
   } catch (error) {
+    const authRes = handleAuthError(error);
+    if (authRes) return authRes;
     console.error('Error in users API:', error);
     return NextResponse.json<ApiResponse>(
       { success: false, error: 'Internal server error' },
@@ -45,9 +47,9 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate role
-    if (!['admin', 'staff'].includes(role)) {
+    if (!['admin', 'staff', 'user'].includes(role)) {
       return NextResponse.json<ApiResponse>(
-        { success: false, error: 'Role must be admin or staff' },
+        { success: false, error: 'Role must be admin, staff, or user' },
         { status: 400 }
       );
     }
@@ -66,7 +68,7 @@ export async function POST(request: NextRequest) {
       name,
       username,
       password,
-      role: role as 'admin' | 'staff'
+      role: role as 'admin' | 'staff' | 'user'
     });
 
     return NextResponse.json<ApiResponse>({
@@ -82,6 +84,8 @@ export async function POST(request: NextRequest) {
     }, { status: 201 });
 
   } catch (error) {
+    const authRes = handleAuthError(error);
+    if (authRes) return authRes;
     console.error('Error creating user:', error);
     return NextResponse.json<ApiResponse>(
       { success: false, error: 'Internal server error' },
@@ -89,4 +93,3 @@ export async function POST(request: NextRequest) {
     );
   }
 }
-

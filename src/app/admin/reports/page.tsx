@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/Input';
 import { useLocale } from '@/hooks/useLocale';
 import { usePolling } from '@/hooks/usePolling';
 import { getLowBalanceThreshold } from '@/lib/subscriptions';
+import { exportToExcel } from '@/lib/exportExcel';
 import { CustomerWithSubscription } from '@/types';
 
 export default function AdminReports() {
@@ -27,7 +28,7 @@ export default function AdminReports() {
   const { user } = useAuth();
   const { get } = useApi();
   const router = useRouter();
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const lowThreshold = getLowBalanceThreshold();
 
   useEffect(() => {
@@ -110,26 +111,35 @@ export default function AdminReports() {
     }
   };
 
-  const exportToCSV = () => {
-    const headers = ['Customer Name', 'Phone', 'Date & Time', 'Item Type', 'Taken By'];
-    const csvContent = [
-      headers.join(','),
-      ...orders.map(order => [
-        order.customer_name,
-        order.customer_phone,
-        new Date(order.created_at).toLocaleString(),
-        order.item_type,
-        order.user_name
-      ].join(','))
-    ].join('\n');
+  const exportOrdersToExcel = () => {
+    if (orders.length === 0) return;
 
-    const blob = new Blob([csvContent], { type: 'text/csv' });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `orders-report-${new Date().toISOString().split('T')[0]}.csv`;
-    a.click();
-    window.URL.revokeObjectURL(url);
+    const isArabic = locale === 'ar';
+    const headers = isArabic
+      ? ['اسم العميل', 'رقم الهاتف', 'التاريخ والوقت', 'نوع الصنف', 'بواسطة']
+      : ['Customer Name', 'Phone Number', 'Date & Time', 'Item Type', 'Taken By'];
+
+    const rows = orders.map((order) => [
+      order.customer_name || '',
+      order.customer_phone || '',
+      new Date(order.created_at).toLocaleString(isArabic ? 'ar' : 'en'),
+      order.item_type === 'meal'
+        ? (isArabic ? 'وجبة' : 'Meal')
+        : order.item_type === 'salad'
+          ? (isArabic ? 'سلطة' : 'Salad')
+          : order.item_type || '',
+      order.user_name || ''
+    ]);
+
+    const dateStr = new Date().toISOString().split('T')[0];
+    exportToExcel({
+      filename: `orders-report-${dateStr}.xlsx`,
+      sheetName: isArabic ? 'تقرير الطلبات' : 'Orders Report',
+      headers,
+      rows,
+      colWidths: [26, 18, 24, 14, 20],
+      rtl: isArabic
+    });
   };
 
   if (!user || user.role !== 'admin') {
@@ -148,12 +158,12 @@ export default function AdminReports() {
         <div className="px-4 py-6 sm:px-0">
           <div className="mb-6 flex justify-between items-center">
             <h1 className="text-2xl font-bold text-gray-900">{t('reports.title')}</h1>
-            <div className="space-x-2">
+            <div className="flex items-center gap-2">
               <Button variant="secondary" onClick={() => router.push('/admin')}>
                 {t('reports.backToDashboard')}
               </Button>
-              <Button onClick={exportToCSV} disabled={orders.length === 0}>
-                {t('reports.exportCSV')}
+              <Button onClick={exportOrdersToExcel} disabled={orders.length === 0}>
+                📊 {t('reports.exportExcel')}
               </Button>
             </div>
           </div>
@@ -246,19 +256,19 @@ export default function AdminReports() {
               <table className="min-w-full divide-y divide-gray-200">
                 <thead className="bg-gray-50">
                   <tr>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th className="px-6 py-3 text-start text-xs font-medium text-gray-500 uppercase tracking-wider">
                       {t('reports.colCustomer')}
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th className="px-6 py-3 text-start text-xs font-medium text-gray-500 uppercase tracking-wider">
                       {t('reports.colPhone')}
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th className="px-6 py-3 text-start text-xs font-medium text-gray-500 uppercase tracking-wider">
                       {t('reports.colDateTime')}
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th className="px-6 py-3 text-start text-xs font-medium text-gray-500 uppercase tracking-wider">
                       {t('reports.colItem')}
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th className="px-6 py-3 text-start text-xs font-medium text-gray-500 uppercase tracking-wider">
                       {t('reports.colTakenBy')}
                     </th>
                   </tr>

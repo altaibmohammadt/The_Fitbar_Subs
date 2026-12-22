@@ -8,6 +8,7 @@ import { Navigation } from '@/components/Navigation';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { isOrderTakingEnabled, getOrderTakingDisabledReason, getLowBalanceThreshold } from '@/lib/subscriptions';
+import { exportToExcel } from '@/lib/exportExcel';
 import { useLocale } from '@/hooks/useLocale';
 import { usePolling } from '@/hooks/usePolling';
 import { Customer, CustomerWithSubscription, Order } from '@/types';
@@ -27,7 +28,7 @@ export default function AdminDashboard() {
   const [itemType, setItemType] = useState<'meal' | 'salad'>('meal');
 
   const { user } = useAuth();
-  const { get, post, put } = useApi();
+  const { get, post, put, delete: del } = useApi();
   const router = useRouter();
   const { locale, t } = useLocale();
   const lowThreshold = getLowBalanceThreshold();
@@ -184,14 +185,7 @@ export default function AdminDashboard() {
     }
 
     try {
-      const response = await fetch(`/api/customers/${phone}`, {
-        method: 'DELETE',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      });
-
-      const result = await response.json();
+      const result = await del(`/api/customers/${phone}`);
 
       if (result.success) {
         setCustomers(prev => prev.filter(customer => customer.phone !== phone));
@@ -240,6 +234,63 @@ export default function AdminDashboard() {
     } catch (error) {
       alert(t('customer.form.renewError'));
     }
+  };
+
+  const handleExportCustomersExcel = (exportFiltered = false) => {
+    const source = exportFiltered ? filteredCustomers : customers;
+    if (source.length === 0) return;
+
+    const isArabic = locale === 'ar';
+    const headers = isArabic
+      ? ['اسم المشترك', 'رقم الهاتف', 'الباقة', 'الوجبات المتبقية', 'السلطات المتبقية', 'حالة الاشتراك']
+      : ['Customer Name', 'Phone Number', 'Package', 'Remaining Meals', 'Remaining Salads', 'Status'];
+
+    let totalMeals = 0;
+    let totalSalads = 0;
+
+    const rows = source.map((c) => {
+      const sub = c.subscription;
+      const meals = sub ? sub.remaining_meals : 0;
+      const salads = sub ? sub.remaining_salads : 0;
+      totalMeals += meals;
+      totalSalads += salads;
+
+      const status = !sub
+        ? isArabic ? 'لا يوجد اشتراك' : 'No Subscription'
+        : isOrderTakingEnabled(sub.taking_orders)
+          ? isArabic ? 'نشط' : 'Active'
+          : isArabic ? 'موقوف' : 'Disabled';
+
+      return [
+        c.name,
+        c.phone,
+        sub?.package?.name || (isArabic ? 'لا يوجد اشتراك' : 'No Subscription'),
+        meals,
+        salads,
+        status,
+      ];
+    });
+
+    // Summary totals row
+    rows.push([
+      isArabic ? `الإجمالي (${source.length} مشترك)` : `Total (${source.length} customers)`,
+      '',
+      '',
+      totalMeals,
+      totalSalads,
+      '',
+    ]);
+
+    const dateStr = new Date().toISOString().slice(0, 10);
+    const suffix = exportFiltered ? '-filtered' : '';
+    exportToExcel({
+      filename: `fitbar-customers${suffix}-${dateStr}.xlsx`,
+      sheetName: isArabic ? 'المشتركين' : 'Customers',
+      headers,
+      rows,
+      colWidths: [28, 18, 22, 18, 18, 16],
+      rtl: isArabic,
+    });
   };
 
   const refreshData = () => {
@@ -384,7 +435,23 @@ export default function AdminDashboard() {
             <div className="space-y-6">
               <div className="flex justify-between items-center">
                 <h2 className="text-2xl font-bold text-gray-900">{t('admin.customerManagement')}</h2>
-                <div className="space-x-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {searchTerm.trim() && (
+                    <Button
+                      variant="secondary"
+                      onClick={() => handleExportCustomersExcel(true)}
+                      disabled={filteredCustomers.length === 0}
+                    >
+                      📊 {t('admin.exportFilteredExcel')} ({filteredCustomers.length})
+                    </Button>
+                  )}
+                  <Button
+                    variant="secondary"
+                    onClick={() => handleExportCustomersExcel(false)}
+                    disabled={customers.length === 0}
+                  >
+                    📊 {t('admin.exportExcel')}
+                  </Button>
                   {user.role === 'admin' && (
                     <Button onClick={() => router.push('/admin/customers/new')}>
                       {t('admin.addNewCustomer')}
@@ -410,19 +477,19 @@ export default function AdminDashboard() {
                   <table className="min-w-full divide-y divide-gray-200">
                     <thead className="bg-gray-50">
                       <tr>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        <th className="px-6 py-3 text-start text-xs font-medium text-gray-500 uppercase tracking-wider">
                           {t('common.name')}
                         </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        <th className="px-6 py-3 text-start text-xs font-medium text-gray-500 uppercase tracking-wider">
                           {t('common.phone')}
                         </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        <th className="px-6 py-3 text-start text-xs font-medium text-gray-500 uppercase tracking-wider">
                           {t('common.createdAt')}
                         </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        <th className="px-6 py-3 text-start text-xs font-medium text-gray-500 uppercase tracking-wider">
                           {t('common.subscription')}
                         </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        <th className="px-6 py-3 text-start text-xs font-medium text-gray-500 uppercase tracking-wider">
                           {t('common.actions')}
                         </th>
                       </tr>

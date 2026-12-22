@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCustomerByPhone, renewSubscription } from '@/lib/models';
-import { requireAdmin } from '@/lib/middleware';
+import { requireAdmin, handleAuthError } from '@/lib/middleware';
 import { ApiResponse } from '@/types';
 
 export async function POST(request: NextRequest, { params }: { params: { phone: string } }) {
@@ -32,6 +32,8 @@ export async function POST(request: NextRequest, { params }: { params: { phone: 
       message: 'Subscription renewed successfully',
     });
   } catch (error) {
+    const authRes = handleAuthError(error);
+    if (authRes) return authRes;
     console.error('Renew subscription error:', error);
     return NextResponse.json<ApiResponse>(
       { success: false, error: 'Internal server error' },

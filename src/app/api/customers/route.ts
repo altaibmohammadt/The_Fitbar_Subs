@@ -1,16 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { 
-  getAllCustomers,
   getAllCustomersWithSubscriptions, 
   getCustomerByPhone,
-  getCustomerWithSubscriptionByPhone,
   createCustomer,
   createSubscription,
-  getPackageById,
-  updateCustomer, 
-  deleteCustomer 
+  getPackageById
 } from '@/lib/models';
-import { requireAuth, requireAdmin } from '@/lib/middleware';
+import { requireAuth, requireAdmin, handleAuthError } from '@/lib/middleware';
 import { CustomerForm, ApiResponse } from '@/types';
 
 export async function GET(request: NextRequest) {
@@ -28,6 +24,8 @@ export async function GET(request: NextRequest) {
     });
 
   } catch (error) {
+    const authRes = handleAuthError(error);
+    if (authRes) return authRes;
     console.error('Get customers error:', error);
     return NextResponse.json<ApiResponse>(
       { success: false, error: 'Internal server error' },
@@ -93,6 +91,8 @@ export async function POST(request: NextRequest) {
     }, { status: 201 });
 
   } catch (error) {
+    const authRes = handleAuthError(error);
+    if (authRes) return authRes;
     console.error('Create customer error:', error);
     return NextResponse.json<ApiResponse>(
       { success: false, error: 'Internal server error' },
@@ -100,4 +100,3 @@ export async function POST(request: NextRequest) {
     );
   }
 }
-

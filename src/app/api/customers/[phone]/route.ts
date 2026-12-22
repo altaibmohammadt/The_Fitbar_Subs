@@ -7,7 +7,7 @@ import {
   updateSubscriptionTakingOrders,
   deleteCustomer 
 } from '@/lib/models';
-import { requireAuth, requireAdmin } from '@/lib/middleware';
+import { requireAuth, requireAdmin, handleAuthError } from '@/lib/middleware';
 import { CustomerForm, ApiResponse } from '@/types';
 
 export async function GET(request: NextRequest, { params }: { params: { phone: string } }) {
@@ -38,6 +38,8 @@ export async function GET(request: NextRequest, { params }: { params: { phone: s
     });
 
   } catch (error) {
+    const authRes = handleAuthError(error);
+    if (authRes) return authRes;
     console.error('Get customer by phone error:', error);
     return NextResponse.json<ApiResponse>(
       { success: false, error: 'Internal server error' },
@@ -128,6 +130,8 @@ export async function PUT(request: NextRequest, { params }: { params: { phone: s
     });
 
   } catch (error) {
+    const authRes = handleAuthError(error);
+    if (authRes) return authRes;
     console.error('Update customer error:', error);
     return NextResponse.json<ApiResponse>(
       { success: false, error: 'Internal server error' },
@@ -172,6 +176,8 @@ export async function DELETE(request: NextRequest, { params }: { params: { phone
     });
 
   } catch (error) {
+    const authRes = handleAuthError(error);
+    if (authRes) return authRes;
     console.error('Delete customer error:', error);
     return NextResponse.json<ApiResponse>(
       { success: false, error: 'Internal server error' },
@@ -179,4 +185,3 @@ export async function DELETE(request: NextRequest, { params }: { params: { phone
     );
   }
 }
-
